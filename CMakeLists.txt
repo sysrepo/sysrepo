@@ -16,6 +16,7 @@ include(SourceFormat)
 include(GenDoc)
 include(GenCoverage)
 include(SetupPrintedContext)
+include(GenConfigPackage)
 
 # osx specific
 set(CMAKE_MACOSX_RPATH TRUE)
@@ -691,7 +692,7 @@ file(GLOB sn_yangs "${PROJECT_SOURCE_DIR}/modules/subscribed_notifications/*.yan
 install(FILES ${sn_yangs} DESTINATION ${YANG_MODULE_DIR})
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/scripts/" DESTINATION ${DATA_DIR}/scripts USE_SOURCE_PERMISSIONS)
 
-install(TARGETS sysrepo DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(TARGETS sysrepo EXPORT SysrepoTargets DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES ${PROJECT_BINARY_DIR}/include/sysrepo.h ${PROJECT_BINARY_DIR}/include/sysrepo_types.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY ${PROJECT_BINARY_DIR}/include/sysrepo DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
@@ -731,6 +732,26 @@ endif()
 
 if(INSTALL_SYSCTL_CONF)
     install(FILES "${PROJECT_SOURCE_DIR}/zz-sysrepo-disable-fs-protected_regular.conf" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/sysctl.d/")
+endif()
+
+# CMake config package, for the build tree and the installation
+if(BUILD_SHARED_LIBS)
+    # the package version is the SO version, which all the dependent projects check
+    gen_config_package(Sysrepo ${SYSREPO_SOVERSION_FULL}
+        DEPENDENCIES
+            LibYANG
+        VARS
+            "PROJECT_VERSION" "${SYSREPO_VERSION}"
+            "REPO_PATH" "${REPO_PATH}"
+            "PLUGINS_PATH" "${SR_PLUGINS_PATH}"
+            "SRPD_PLUGINS_PATH" "${SRPD_PLUGINS_PATH}"
+            "GROUP" "${SYSREPO_GROUP}"
+            "UMASK" "${SYSREPO_UMASK}"
+        PATH_VARS
+            "SYSREPOCTL_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepoctl" "${CMAKE_INSTALL_BINDIR}/sysrepoctl"
+            "SYSREPOCFG_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepocfg" "${CMAKE_INSTALL_BINDIR}/sysrepocfg")
+else()
+    message(STATUS "Static build, CMake config package is not installed")
 endif()
 
 if(REPO_SHM_SETUP)
