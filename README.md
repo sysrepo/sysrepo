@@ -231,6 +231,20 @@ library was installed into a non-standard path, the path to it must be specified
 linker. To help with setting all the compiler's options, there is `sysrepo.pc` file for
 `pkg-config(1)` available in the source tree. The file is installed with the library.
 
+A CMake project finds sysrepo by its CMake package, installed into `LIBDIR/cmake/Sysrepo`
+(`LIBDIR` is the library directory under the install prefix, e.g. `/usr/local/lib`):
+```
+find_package(Sysrepo 8 CONFIG REQUIRED)
+target_link_libraries(myapp Sysrepo::sysrepo)
+```
+
+The version passed to `find_package()` is the SO version of the library (`SR_VERSION`). The
+package also defines variables holding the values sysrepo was built with, they are described
+in [SysrepoConfig.doc](SysrepoConfig.doc).
+
+To use sysrepo from its build directory, pass `-DSysrepo_DIR=<sysrepo build directory>`.
+Static builds and older sysrepo releases provide no CMake package, use `pkg-config` with them.
+
 ## Utils
 
 There are additional utility functions available as part of Sysrepo but their headers need to be
