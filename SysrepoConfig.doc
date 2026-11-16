@@ -1,0 +1,15 @@
+# CMake config package of sysrepo
+#
+# Imported target:
+#   Sysrepo::sysrepo               the sysrepo library
+#
+# Variables:
+#   Sysrepo_VERSION                SO version of the library, compared by find_package()
+#   Sysrepo_PROJECT_VERSION        version of the sysrepo project
+#   Sysrepo_REPO_PATH              default repository path
+#   Sysrepo_PLUGINS_PATH           directory with datastore and notification plugins
+#   Sysrepo_SRPD_PLUGINS_PATH      directory with sysrepo-plugind plugins
+#   Sysrepo_GROUP                  system group owning all sysrepo files, empty if not set
+#   Sysrepo_UMASK                  umask used for all files created by sysrepo
+#   Sysrepo_SYSREPOCTL_EXECUTABLE  sysrepoctl for the target system, may not be installed
+#   Sysrepo_SYSREPOCFG_EXECUTABLE  sysrepocfg for the target system, may not be installed
