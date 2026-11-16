@@ -155,6 +155,7 @@ fi
 %{_includedir}/sysrepo*.h
 %{_includedir}/sysrepo/*.h
 %dir %{_includedir}/sysrepo/
+%{_libdir}/cmake/Sysrepo/
 
 %files plugind
 %{_unitdir}/sysrepo-plugind.service
