@@ -1,5 +1,6 @@
 usr/lib/*/*.so
 usr/lib/*/pkgconfig/sysrepo.pc
+usr/lib/*/cmake/Sysrepo
 usr/include/*.h
 usr/include/sysrepo/*.h
 
