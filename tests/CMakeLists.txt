@@ -104,6 +104,7 @@ if(ENABLE_TESTS)
             "SYSREPO_REPOSITORY_PATH=${PROJECT_BINARY_DIR}/test_repositories/${test_name}"
             "SYSREPO_SHM_PREFIX=_tests_sr_${test_name}"
             "SR_ENV_RUN_TESTS=1"
+            "SYSREPO_PLUGINS_DIR=${PROJECT_BINARY_DIR}/test_repositories/${test_name}/plugins"
             "TEST_NAME=${test_name}"
         )
 
@@ -132,6 +133,7 @@ if(ENABLE_VALGRIND_TESTS)
             "SYSREPO_REPOSITORY_PATH=${PROJECT_BINARY_DIR}/test_repositories/${test_name}"
             "SYSREPO_SHM_PREFIX=_tests_sr_${test_name}"
             "SR_ENV_RUN_TESTS=1"
+            "SYSREPO_PLUGINS_DIR=${PROJECT_BINARY_DIR}/test_repositories/${test_name}/plugins"
             "TEST_NAME=${test_name}"
         )
 
