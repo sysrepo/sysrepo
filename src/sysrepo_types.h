@@ -121,7 +121,7 @@ typedef enum {
                                          parsed modules in the context. */
     SR_CTX_SET_PRIV_PARSED = 0x2,   /**< Use LY_CTX_SET_PRIV_PARSED libyang option for the context. Affects only
                                          non-printed context. */
-    SR_CTX_COMPILE_OBSOLETE = 0x3   /**< Use LY_CTX_COMPILE_OBSOLETE libyang option for the context. */
+    SR_CTX_COMPILE_OBSOLETE = 0x4   /**< Use LY_CTX_COMPILE_OBSOLETE libyang option for the context. */
 } sr_context_flag_t;
 
 /**
