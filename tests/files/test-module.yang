@@ -194,9 +194,8 @@ module test-module {
 
   leaf hexnumber{
     type string {
-            length "0..4";
-            pattern "[0-9a-fA-F]*";
-        }
+        length "0..4";
+    }
   }
 
   container interface {
@@ -487,8 +486,8 @@ module test-module {
 
  typedef uniontpdf {
    type union {
-      type string {
-        pattern "disabled";
+      type enumeration {
+        enum "disabled";
       }
       type uint8 {
         range "1..100";
@@ -539,7 +538,7 @@ module test-module {
  container tpdfs {
     leaf unival {
        type uniontpdf;
-	 }
+    }
 
     leaf leafrefval {
        type leafreftpdf;
