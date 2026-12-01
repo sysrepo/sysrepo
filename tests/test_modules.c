@@ -135,6 +135,52 @@ test_context_options(void **state)
 }
 
 static void
+test_context_obsolete(void **state)
+{
+    struct state *st = (struct state *)*state;
+    const struct ly_ctx *ly_ctx;
+    sr_install_mod_t mod = {0};
+    uint32_t prev_opts;
+    int ret;
+
+    mod.schema_yang =
+            "module obsolete-mod {\n"
+            "  yang-version 1.1;\n"
+            "  namespace \"urn:obsolete-mod\";\n"
+            "  prefix om;\n"
+            "  container cont {\n"
+            "    leaf cur {\n"
+            "      type string;\n"
+            "    }\n"
+            "    leaf obs {\n"
+            "      status obsolete;\n"
+            "      type string;\n"
+            "    }\n"
+            "  }\n"
+            "}\n";
+    ret = sr_install_modules2(st->conn, &mod, 1, NULL, NULL, NULL, 0);
+    assert_int_equal(ret, SR_ERR_OK);
+
+    /* the other context options must not enable compiling obsolete nodes */
+    sr_context_options(SR_CTX_NO_PRINTED | SR_CTX_SET_PRIV_PARSED, 1, &prev_opts);
+    ly_ctx = sr_acquire_context(st->conn);
+    assert_non_null(lys_find_path(ly_ctx, NULL, "/obsolete-mod:cont/cur", 0));
+    assert_null(lys_find_path(ly_ctx, NULL, "/obsolete-mod:cont/obs", 0));
+    sr_release_context(st->conn);
+
+    /* obsolete nodes compiled only with the explicit option */
+    sr_context_options(SR_CTX_NO_PRINTED | SR_CTX_SET_PRIV_PARSED | SR_CTX_COMPILE_OBSOLETE, 1, NULL);
+    ly_ctx = sr_acquire_context(st->conn);
+    assert_non_null(lys_find_path(ly_ctx, NULL, "/obsolete-mod:cont/obs", 0));
+    sr_release_context(st->conn);
+
+    /* cleanup */
+    sr_context_options(prev_opts, 1, NULL);
+    ret = sr_remove_module(st->conn, "obsolete-mod", 0);
+    assert_int_equal(ret, SR_ERR_OK);
+}
+
+static void
 test_install_module(void **state)
 {
     struct state *st = (struct state *)*state;
@@ -1642,6 +1688,7 @@ main(void)
 {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test_setup_teardown(test_context_options, setup_f, teardown_f),
+        cmocka_unit_test_setup_teardown(test_context_obsolete, setup_f, teardown_f),
         cmocka_unit_test_setup_teardown(test_install_module, setup_f, teardown_f),
         cmocka_unit_test_setup_teardown(test_data_deps, setup_f, teardown_f),
         cmocka_unit_test_setup_teardown(test_op_deps, setup_f, teardown_f),
