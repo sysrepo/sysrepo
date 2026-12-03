@@ -256,26 +256,28 @@ sr_error_info_t *sr_lycc_set_replay_support(sr_conn_ctx_t *conn, const struct ly
  *
  * Does nothing if printed context is disabled.
  *
+ * @param[in] conn Connection to use.
  * @param[in,out] shm Shared memory to use. Any existing mapping is removed.
  * @param[in,out] ctx Libyang context to store, parsed modules are freed first.
  */
-void sr_lycc_store_context(sr_shm_t *shm, struct ly_ctx *ctx);
+void sr_lycc_store_context(sr_conn_ctx_t *conn, sr_shm_t *shm, struct ly_ctx *ctx);
 
 /**
  * @brief Load a libyang context from shared memory.
  *
  * This function loads a libyang context from shared memory that was previously
- * stored using ::sr_lycc_store_context(). The context is mapped to an address
- * that is compile-time defined - the allocation may collide with another mapping
+ * stored using ::sr_lycc_store_context(). The context is mapped to the address
+ * stored in main SHM - the allocation may collide with another mapping
  * leading to an error.
  *
  * The context is mapped as read-only, so it cannot be modified.
  *
  * If the context is disabled or failes to be mapped, @p ctx is set to NULL.
  *
+ * @param[in] conn Connection to use.
  * @param[in,out] shm Shared memory to use. Updated with the new mapping.
  * @param[out] ctx Loaded libyang context. Should be freed by the caller.
  */
-void sr_lycc_load_context(sr_shm_t *shm, struct ly_ctx **ctx);
+void sr_lycc_load_context(sr_conn_ctx_t *conn, sr_shm_t *shm, struct ly_ctx **ctx);
 
 #endif
