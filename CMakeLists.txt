@@ -429,6 +429,10 @@ use_compat()
 # the dependencies of sysrepo shared with its executables and tests
 add_library(sr_deps INTERFACE)
 
+# compat objects for every target (target_link_libraries() with $<TARGET_OBJECTS> needs CMake 3.21)
+target_sources(sr_deps INTERFACE $<TARGET_OBJECTS:srcompat>)
+target_link_libraries(sr_deps INTERFACE srcompat)
+
 # dependencies of the DS plugins, linked only by sysrepo
 add_library(sr_ds_plg_deps INTERFACE)
 
@@ -549,42 +553,36 @@ endif()
 
 # sysrepo
 set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-add_library(srobj OBJECT ${LIB_SRC} ${compatsrc})
-set_target_properties(srobj PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
-add_library(sysrepo $<TARGET_OBJECTS:srobj>)
-set_target_properties(sysrepo PROPERTIES VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
+add_library(sysrepo ${LIB_SRC})
+set_target_properties(sysrepo PROPERTIES COMPILE_FLAGS "-fvisibility=hidden" VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
 target_include_directories(sysrepo PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
-# srobj gets the include directories of the dependencies, sysrepo links them
-target_link_libraries(srobj PRIVATE sr_deps sr_ds_plg_deps)
+# private dependencies
 target_link_libraries(sysrepo PRIVATE sr_deps sr_ds_plg_deps)
-
-# compat functions of the executables
-add_library(srcompat OBJECT ${compatsrc})
 
 # sysrepo executables
 if(ENABLE_SYSREPOCTL)
     # sysrepoctl tool
     add_executable(sysrepoctl ${SYSREPOCTL_SRC})
-    target_link_libraries(sysrepoctl sysrepo srcompat sr_deps)
+    target_link_libraries(sysrepoctl sysrepo sr_deps)
 endif()
 
 if(ENABLE_SYSREPOCFG)
     # sysrepocfg tool
     add_executable(sysrepocfg ${SYSREPOCFG_SRC})
-    target_link_libraries(sysrepocfg sysrepo srcompat sr_deps)
+    target_link_libraries(sysrepocfg sysrepo sr_deps)
 endif()
 
 if(ENABLE_SYSREPO_PLUGIND)
     # sysrepo-plugind daemon
     add_executable(sysrepo-plugind ${SYSREPOPLUGIND_SRC})
-    target_link_libraries(sysrepo-plugind sysrepo srcompat sr_deps)
+    target_link_libraries(sysrepo-plugind sysrepo sr_deps)
 endif()
 
 if(ENABLE_SYSREPO_NOTIFD)
     # sysrepo-notifd daemon
     add_executable(sysrepo-notifd ${SYSREPONOTIFD_SRC})
-    target_link_libraries(sysrepo-notifd sysrepo srcompat sr_deps)
+    target_link_libraries(sysrepo-notifd sysrepo sr_deps)
 endif()
 
 # include repository files with highest priority
@@ -617,7 +615,6 @@ endif()
 # libyang, check version
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
-target_link_libraries(srobj PRIVATE LibYANG::yang)
 target_link_libraries(sysrepo PUBLIC LibYANG::yang)
 
 # libyang CBOR support, enables the notifd CBOR encoding feature
