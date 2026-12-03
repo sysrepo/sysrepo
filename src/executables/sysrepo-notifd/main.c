@@ -31,7 +31,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../bin_common.h"
+#include "bin_common.h"
 #include "notifd.h"
 #include "notifd_common.h"
 #include "utils/subscribed_notifications.h"
