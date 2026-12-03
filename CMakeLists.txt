@@ -119,6 +119,12 @@ if(NOT NOTIFD_MODULE_GROUP AND NOTIFD_MODULE_OWNER)
     endif()
 endif()
 set(NOTIFD_MODULE_GROUP "${NOTIFD_MODULE_GROUP}" CACHE STRING "System group that the notifd modules will belong to, empty means the current user group")
+
+# the setup scripts run the just-built sysrepoctl
+if((REPO_SHM_SETUP OR NOTIFD_SETUP) AND NOT ENABLE_SYSREPOCTL)
+    message(FATAL_ERROR "REPO_SHM_SETUP and NOTIFD_SETUP require ENABLE_SYSREPOCTL, enable it or disable both setups.")
+endif()
+
 set(YANG_MODULE_DIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/yang/modules/sysrepo" CACHE STRING "Directory where to copy the YANG modules to.")
 set(DATA_DIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/sysrepo" CACHE STRING "Directory with shared sysrepo data.")
 set(INTERNAL_MODULE_DATA_PATH "" CACHE STRING "Path to a file with startup and factory-default data of internal modules. Contents of the file are compiled into the library.")
@@ -644,21 +650,6 @@ if(NOT TAR_BINARY)
     message(FATAL_ERROR "tar binary was not found.")
 endif()
 
-if(NOTIFD_SETUP)
-    if(ENABLE_SYSREPOCTL)
-        # use the just-built sysrepoctl
-        set(SYSREPOCTL_EXECUTABLE "${PROJECT_BINARY_DIR}/sysrepoctl")
-    else()
-        # find sysrepoctl on the system
-        if(NOT SYSREPOCTL_EXECUTABLE)
-            find_program(SYSREPOCTL_EXECUTABLE sysrepoctl)
-        endif()
-        if(NOT SYSREPOCTL_EXECUTABLE)
-            message(FATAL_ERROR "Unable to find sysrepoctl, set SYSREPOCTL_EXECUTABLE manually to be able to setup sysrepo-notifd.")
-        endif()
-    endif()
-endif()
-
 string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
 
 # generate files
@@ -750,7 +741,7 @@ endif()
 if(REPO_SHM_SETUP)
     install(CODE "
         message(STATUS \"Initializing sysrepo repository and SHM files (setup_repo_shm.sh)...\")
-        set(ENV{SYSREPOCTL_EXECUTABLE} \"${SYSREPOCTL_EXECUTABLE}\")
+        set(ENV{SYSREPOCTL_EXECUTABLE} \"${PROJECT_BINARY_DIR}/sysrepoctl\")
         execute_process(COMMAND \"\$ENV{DESTDIR}${DATA_DIR}/scripts/setup_repo_shm.sh\"
                 RESULT_VARIABLE CMD_RES
                 OUTPUT_VARIABLE CMD_OUT
@@ -773,7 +764,7 @@ if (NOTIFD_SETUP)
         set(ENV{SR_NOTIFD_MODULE_OWNER} \"${NOTIFD_MODULE_OWNER}\")
         set(ENV{SR_NOTIFD_MODULE_GROUP} \"${NOTIFD_MODULE_GROUP}\")
         set(ENV{SR_NOTIFD_ENCODE_CBOR} \"${SR_LY_HAVE_CBOR}\")
-        set(ENV{SYSREPOCTL_EXECUTABLE} \"${SYSREPOCTL_EXECUTABLE}\")
+        set(ENV{SYSREPOCTL_EXECUTABLE} \"${PROJECT_BINARY_DIR}/sysrepoctl\")
         execute_process(COMMAND \"\$ENV{DESTDIR}${DATA_DIR}/scripts/setup_notifd.sh\"
                 RESULT_VARIABLE CMD_RES
                 OUTPUT_VARIABLE CMD_OUT
