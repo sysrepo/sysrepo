@@ -96,7 +96,7 @@ jobs:
             build-type: "Debug",
             dep-build-type: "Debug",
             cc: "gcc",
-            options: "-DPRINTED_CONTEXT_ADDRESS=0",
+            options: "-DENABLE_PRINTED_CONTEXT=OFF",
             packages: "libcmocka-dev valgrind",
             snaps: "",
             make-target: ""
@@ -339,7 +339,7 @@ jobs:
 
             mkdir build
             cd build
-            cmake -DPRINTED_CONTEXT_ADDRESS=0 -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON ..
+            cmake -DENABLE_PRINTED_CONTEXT=OFF -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON ..
             make
             ctest --output-on-failure
 

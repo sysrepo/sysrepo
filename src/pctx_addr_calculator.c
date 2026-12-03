@@ -1,5 +1,5 @@
 /**
- * @file pcx_addr_calculator.c
+ * @file pctx_addr_calculator.c
  * @author Roman Janota <janota@cesnet.cz>
  * @brief Calculator for the memory address to map the printed libyang context to
  *
@@ -14,10 +14,9 @@
 
 #define _GNU_SOURCE
 
-#include <errno.h>
-#include <inttypes.h>
-#include <stdio.h>
-#include <string.h>
+#include "pctx_addr_calculator.h"
+
+#include <stdint.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -29,16 +28,8 @@
 #define PAGE_ALIGNED_ADDR(addr) \
     (void *)(((uintptr_t)addr + getpagesize() - 1) & ~(getpagesize() - 1))
 
-/**
- * @brief Calculates a page-aligned address approximately halfway between the stack and heap.
- *
- * @note Assumes that the stack grows downwards and the heap grows upwards and that
- * the heap is on a lower address than the stack in the process' virtual address space.
- *
- * @return uintptr_t The calculated address, or 0 on failure.
- */
-static uintptr_t
-calculate_mid_stack_heap_address(void)
+uintptr_t
+sr_pctx_addr_calculate(void)
 {
     void *heap_base, *stack_base;
     struct rlimit stack_limits;
@@ -47,20 +38,18 @@ calculate_mid_stack_heap_address(void)
     /* get the current heap break address and page align it */
     heap_base = sbrk(0);
     if (heap_base == (void *)-1) {
-        fprintf(stderr, "sbrk(0) failed: %s\n", strerror(errno));
         return 0;
     }
     heap_base = PAGE_ALIGNED_ADDR(heap_base);
 
     /* get the current stack limits */
     if (getrlimit(RLIMIT_STACK, &stack_limits)) {
-        fprintf(stderr, "getrlimit failed: %s\n", strerror(errno));
         return 0;
     }
 
     /* approximate the stack base address by subtracting the size of the stack from
      * an address of a variable allocated on the stack and page align it (assuming stack grows down) */
-    stack_base = (void*)((uintptr_t)&stack_limits - stack_limits.rlim_cur);
+    stack_base = (void *)((uintptr_t)&stack_limits - stack_limits.rlim_cur);
     stack_base = PAGE_ALIGNED_ADDR(stack_base);
 
     /* calculate the midpoint address and page align it */
@@ -68,21 +57,4 @@ calculate_mid_stack_heap_address(void)
     midpoint_address = (uintptr_t)PAGE_ALIGNED_ADDR(midpoint_address);
 
     return midpoint_address;
-}
-
-int
-main(void)
-{
-    uintptr_t address;
-
-    /* calculate the address */
-    address = calculate_mid_stack_heap_address();
-    if (!address) {
-        return 1;
-    }
-
-    /* print the address to stdout for the cmake module to collect it */
-    printf("0x%" PRIxPTR, address);
-
-    return 0;
 }

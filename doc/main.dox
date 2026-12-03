@@ -194,7 +194,7 @@ for future use. Using any of the [methods](@ref oper_data) will automatically wo
 Note: If you set new operational data, ensure the context is not acquired when performing the first operation afterward.
 
 If you wish to use `inline` schema mount points, make sure to compile sysrepo without
-printed context support (-DPRINTED_CONTEXT_ADDRESS=0), because printed contexts currently
+printed context support (-DENABLE_PRINTED_CONTEXT=OFF), because printed contexts currently
 only support `shared` mount points.
 
 # Path and XPath

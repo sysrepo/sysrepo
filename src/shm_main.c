@@ -38,6 +38,7 @@
 #include "common.h"
 #include "config.h"
 #include "log.h"
+#include "pctx_addr_calculator.h"
 #include "plugins_datastore.h"
 #include "sysrepo.h"
 
@@ -456,6 +457,33 @@ sr_shmmain_conn_list_del(sr_cid_t cid)
     return err_info;
 }
 
+/**
+ * @brief Get the address to map the printed context to.
+ *
+ * Computed when the main SHM is created, so that it fits the page size and the virtual address space
+ * of the running kernel.
+ *
+ * @return Page-aligned address, 0 if printed context cannot be used.
+ */
+static uintptr_t
+sr_shmmain_printed_ctx_addr(void)
+{
+#ifdef SR_PRINTED_LYCTX
+    uintptr_t addr;
+
+    addr = sr_pctx_addr_calculate();
+    if (!addr) {
+        SR_LOG_WRN("Printed context disabled, failed to compute its address (%s).", strerror(errno));
+        return 0;
+    }
+
+    SR_LOG_INF("Printed context address %p.", (void *)addr);
+    return addr;
+#else
+    return 0;
+#endif
+}
+
 sr_error_info_t *
 sr_shmmain_open(sr_shm_t *shm, int *created)
 {
@@ -504,6 +532,7 @@ sr_shmmain_open(sr_shm_t *shm, int *created)
     if (creat) {
         /* init the memory */
         main_shm->shm_ver = SR_SHM_VER;
+        main_shm->printed_ctx_addr = sr_shmmain_printed_ctx_addr();
         if ((err_info = sr_mutex_init(&main_shm->ext_lock, 1))) {
             goto cleanup;
         }
