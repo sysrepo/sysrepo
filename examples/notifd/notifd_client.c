@@ -27,7 +27,7 @@
 #include <libyang/libyang.h>
 
 #include "sysrepo.h"
-#include "utils/udp_notif.h"
+#include "sysrepo/udp_notif.h"
 
 /** Default receive timeout in milliseconds */
 #define DEFAULT_RECV_TIMEOUT_MS 5000
