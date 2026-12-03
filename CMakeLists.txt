@@ -428,6 +428,7 @@ use_compat()
 
 # the dependencies of sysrepo shared with its executables and tests
 add_library(sr_deps INTERFACE)
+target_include_directories(sr_deps INTERFACE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/plugins ${PROJECT_BINARY_DIR})
 
 # compat objects for every target (target_link_libraries() with $<TARGET_OBJECTS> needs CMake 3.21)
 target_sources(sr_deps INTERFACE $<TARGET_OBJECTS:srcompat>)
@@ -519,7 +520,7 @@ if(ENABLE_DS_REDIS)
         set(SR_ENABLED_DS_PLG_REDIS 1)
         message(STATUS "Datastore plugin ds_redis supported.")
         target_link_libraries(sr_ds_plg_deps INTERFACE ${LIBHIREDIS_LIBRARIES})
-        include_directories(${LIBHIREDIS_INCLUDE_DIRS})
+        target_include_directories(sr_ds_plg_deps INTERFACE ${LIBHIREDIS_INCLUDE_DIRS})
         string(APPEND PC_LIBS_PRIVATE " -lhiredis")
 
         # try running a command in Redis database and check authentication
@@ -585,11 +586,6 @@ if(ENABLE_SYSREPO_NOTIFD)
     target_link_libraries(sysrepo-notifd sysrepo sr_deps)
 endif()
 
-# include repository files with highest priority
-include_directories("${PROJECT_SOURCE_DIR}/src")
-include_directories("${PROJECT_SOURCE_DIR}/src/plugins")
-include_directories(${PROJECT_BINARY_DIR})
-
 # dependencies
 
 # libatomic
@@ -631,9 +627,9 @@ if(LIBSYSTEMD_FOUND)
     foreach(target sysrepo-plugind sysrepo-notifd)
         if(TARGET ${target})
             target_link_libraries(${target} ${LIBSYSTEMD_LIBRARIES})
+            target_include_directories(${target} PRIVATE ${LIBSYSTEMD_INCLUDE_DIRS})
         endif()
     endforeach()
-    include_directories(${LIBSYSTEMD_INCLUDE_DIRS})
     message(STATUS "systemd system service unit path: ${SYSTEMD_UNIT_DIR}")
 else()
     message(WARNING "Disabling sysrepo-plugind systemd support because libsystemd was not found.")
