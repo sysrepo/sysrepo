@@ -33,6 +33,9 @@ if(NOT SR_HAVE_PTHREAD_BARRIER)
     list(APPEND test_sources "pthread_barrier.c")
 endif()
 
+# the tests call some private dependencies and compat functions directly
+get_target_property(SR_LINKED_LIBRARIES sysrepo LINK_LIBRARIES)
+
 # directory with the sysrepo-notifd log and PID files of the notifd tests, generated into
 # both the test config header and the cleanup script so that they cannot get out of sync
 set(TEST_NOTIFD_DATA_DIR ${PROJECT_BINARY_DIR}/test_notifd_data)
@@ -87,7 +90,7 @@ if(ENABLE_TESTS)
 
     # set common attributes of all tests
     foreach(test_name IN LISTS tests)
-        target_link_libraries(${test_name} ${CMOCKA_LIBRARIES} sysrepo sr_deps)
+        target_link_libraries(${test_name} ${CMOCKA_LIBRARIES} sysrepo ${SR_LINKED_LIBRARIES})
         target_include_directories(${test_name} SYSTEM PRIVATE ${CMOCKA_INCLUDE_DIR})
         target_include_directories(${test_name} PRIVATE ${PROJECT_BINARY_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -114,7 +117,7 @@ endif()
 
 # sr_perf benchmark binary
 add_executable(sr_perf ${CMAKE_CURRENT_SOURCE_DIR}/perf.c)
-target_link_libraries(sr_perf sysrepo sr_deps)
+target_link_libraries(sr_perf sysrepo ${SR_LINKED_LIBRARIES})
 
 # valgrind tests
 if(ENABLE_VALGRIND_TESTS)

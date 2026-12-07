@@ -243,7 +243,10 @@ package also defines variables holding the values sysrepo was built with, they a
 in [SysrepoConfig.doc](SysrepoConfig.doc).
 
 To use sysrepo from its build directory, pass `-DSysrepo_DIR=<sysrepo build directory>`.
-Static builds and older sysrepo releases provide no CMake package, use `pkg-config` with them.
+Older sysrepo releases provide no CMake package, use `pkg-config` with them. A CMake project
+linking a static sysrepo also needs the libraries sysrepo depends on. A static build supports no
+datastore, notification or `sysrepo-plugind` plugins, `sysrepo-plugind` runs only its internal
+ones.
 
 ## Utils
 

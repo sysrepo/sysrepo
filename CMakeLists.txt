@@ -431,10 +431,27 @@ endif()
 # targets
 #
 
+# sysrepo, its sources are added once the optional ones are known
+add_library(sysrepo)
+
+# public dependencies, for Requires of sysrepo.pc, the public headers include them
+set(PC_REQUIRES "")
+
+# private dependencies of a static build, for Libs.private of sysrepo.pc,
+# Requires.private would need their .pc files even for dynamic linking
+set(PC_LIBS_PRIVATE "")
+
+# public dependencies found by their config, for the CMake config package
+set(PKG_DEPS "")
+
+# private dependencies found by their config and by a find module, the CMake config package of a static build finds them again
+set(PKG_PRIVATE_DEPS "")
+set(PKG_MODULE_DEPS "")
+
 # use compat
 use_compat()
 
-# the dependencies of sysrepo shared with its executables and tests
+# the internal headers and compat functions of sysrepo shared with its executables and tests
 add_library(sr_deps INTERFACE)
 target_include_directories(sr_deps INTERFACE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/plugins ${PROJECT_BINARY_DIR})
 
@@ -442,8 +459,11 @@ target_include_directories(sr_deps INTERFACE ${PROJECT_SOURCE_DIR}/src ${PROJECT
 target_sources(sr_deps INTERFACE $<TARGET_OBJECTS:srcompat>)
 target_link_libraries(sr_deps INTERFACE srcompat)
 
-# dependencies of the DS plugins, linked only by sysrepo
-add_library(sr_ds_plg_deps INTERFACE)
+# internal headers and compat functions hidden in the shared library, kept out of the link interface the static one exports
+set_property(TARGET sysrepo APPEND PROPERTY LINK_LIBRARIES sr_deps)
+
+set_target_properties(sysrepo PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
+target_include_directories(sysrepo PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # setup printed context - needs to be after use_compat()
 setup_printed_context()
@@ -464,13 +484,14 @@ check_symbol_exists(dlopen "dlfcn.h" SR_HAVE_DLOPEN)
 list(REMOVE_ITEM CMAKE_REQUIRED_LIBRARIES dl)
 if(NOT SR_HAVE_DLOPEN)
     message(WARNING "Function dlopen() is not supported, disabling plugin support.")
+elseif(NOT BUILD_SHARED_LIBS)
+    # a plugin would not see the symbols of the static library or would load the shared one besides it
+    message(STATUS "Static build, disabling plugin support")
+    set(SR_HAVE_DLOPEN OFF)
 endif()
 
 list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
 list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_DEFAULT_SOURCE)
-
-# private dependencies of a static build, for Libs.private of sysrepo.pc
-set(PC_LIBS_PRIVATE "")
 
 # libmongoc - optional
 if(ENABLE_DS_MONGO)
@@ -485,12 +506,14 @@ if(ENABLE_DS_MONGO)
         set(SR_ENABLED_DS_PLG_MONGO 1)
         message(STATUS "Datastore plugin ds_mongo supported.")
 
-        # imported target and pkg-config libraries of the found mongoc version
+        # imported target, package and pkg-config libraries of the found mongoc version
         if(TARGET mongoc::shared)
-            target_link_libraries(sr_ds_plg_deps INTERFACE mongoc::shared)
+            target_link_libraries(sysrepo PRIVATE mongoc::shared)
+            list(APPEND PKG_PRIVATE_DEPS mongoc 2.0.2)
             string(APPEND PC_LIBS_PRIVATE " -lmongoc2 -lbson2")
         else()
-            target_link_libraries(sr_ds_plg_deps INTERFACE mongo::mongoc_shared)
+            target_link_libraries(sysrepo PRIVATE mongo::mongoc_shared)
+            list(APPEND PKG_PRIVATE_DEPS mongoc-1.0 1.24.0)
             string(APPEND PC_LIBS_PRIVATE " -lmongoc-1.0 -lbson-1.0")
         endif()
 
@@ -526,7 +549,8 @@ if(ENABLE_DS_REDIS)
         list(APPEND LIB_SRC src/plugins/ds_redis.c)
         set(SR_ENABLED_DS_PLG_REDIS 1)
         message(STATUS "Datastore plugin ds_redis supported.")
-        target_link_libraries(sr_ds_plg_deps INTERFACE Sysrepo::libhiredis)
+        target_link_libraries(sysrepo PRIVATE Sysrepo::libhiredis)
+        list(APPEND PKG_MODULE_DEPS LibHiredis)
         string(APPEND PC_LIBS_PRIVATE " -lhiredis")
 
         # try running a command in Redis database and check authentication
@@ -558,59 +582,25 @@ if(SR_ENABLED_DS_PLG_MONGO OR SR_ENABLED_DS_PLG_REDIS)
     list(APPEND LIB_SRC src/plugins/common_db.c)
 endif()
 
-# sysrepo
-set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-add_library(sysrepo ${LIB_SRC})
-set_target_properties(sysrepo PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
-target_include_directories(sysrepo PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-
-# private dependencies
-target_link_libraries(sysrepo PRIVATE sr_deps sr_ds_plg_deps)
-
-# sysrepo executables
-if(ENABLE_SYSREPOCTL)
-    # sysrepoctl tool
-    add_executable(sysrepoctl ${SYSREPOCTL_SRC})
-    target_link_libraries(sysrepoctl sysrepo sr_deps)
-endif()
-
-if(ENABLE_SYSREPOCFG)
-    # sysrepocfg tool
-    add_executable(sysrepocfg ${SYSREPOCFG_SRC})
-    target_link_libraries(sysrepocfg sysrepo sr_deps)
-endif()
-
-if(ENABLE_SYSREPO_PLUGIND)
-    # sysrepo-plugind daemon
-    add_executable(sysrepo-plugind ${SYSREPOPLUGIND_SRC})
-    target_link_libraries(sysrepo-plugind sysrepo sr_deps)
-endif()
-
-if(ENABLE_SYSREPO_NOTIFD)
-    # sysrepo-notifd daemon
-    add_executable(sysrepo-notifd ${SYSREPONOTIFD_SRC})
-    target_link_libraries(sysrepo-notifd sysrepo sr_deps)
-endif()
-
 # dependencies
 
 # libatomic
 find_library(LIBATOMIC_LIBRARIES NAMES libatomic.so libatomic.so.1)
 if(LIBATOMIC_LIBRARIES)
-    target_link_libraries(sr_deps INTERFACE ${LIBATOMIC_LIBRARIES})
+    target_link_libraries(sysrepo PRIVATE atomic)
     string(APPEND PC_LIBS_PRIVATE " -latomic")
 endif()
 
 # librt (shm_open, shm_unlink, not required on QNX or OSX)
 find_library(LIBRT_LIBRARIES rt)
 if(LIBRT_LIBRARIES)
-    target_link_libraries(sr_deps INTERFACE ${LIBRT_LIBRARIES})
+    target_link_libraries(sysrepo PRIVATE rt)
     string(APPEND PC_LIBS_PRIVATE " -lrt")
 endif()
 
 # libdl
 if(CMAKE_DL_LIBS)
-    target_link_libraries(sr_deps INTERFACE ${CMAKE_DL_LIBS})
+    target_link_libraries(sysrepo PRIVATE ${CMAKE_DL_LIBS})
     string(APPEND PC_LIBS_PRIVATE " -l${CMAKE_DL_LIBS}")
 endif()
 
@@ -618,6 +608,8 @@ endif()
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
 target_link_libraries(sysrepo PUBLIC LibYANG::yang)
+list(APPEND PKG_DEPS LibYANG ${LIBYANG_DEP_SOVERSION})
+string(APPEND PC_REQUIRES " libyang")
 
 # libyang CBOR support, enables the notifd CBOR encoding feature
 if(LibYANG_HAVE_CBOR)
@@ -626,15 +618,10 @@ else()
     set(SR_LY_HAVE_CBOR "")
 endif()
 
-# libsystemd
+# libsystemd, used only by the daemons
 find_package(LibSystemd)
 if(LIBSYSTEMD_FOUND)
     set(SR_HAVE_SYSTEMD 1)
-    foreach(target sysrepo-plugind sysrepo-notifd)
-        if(TARGET ${target})
-            target_link_libraries(${target} Sysrepo::libsystemd)
-        endif()
-    endforeach()
     message(STATUS "systemd system service unit path: ${SYSTEMD_UNIT_DIR}")
 else()
     message(WARNING "Disabling sysrepo-plugind systemd support because libsystemd was not found.")
@@ -643,7 +630,8 @@ endif()
 # pthread
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-target_link_libraries(sr_deps INTERFACE Threads::Threads)
+target_link_libraries(sysrepo PRIVATE Threads::Threads)
+list(APPEND PKG_MODULE_DEPS Threads)
 if(CMAKE_THREAD_LIBS_INIT)
     # the thread library flag for the .pc file
     string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
@@ -655,11 +643,44 @@ if(NOT TAR_BINARY)
     message(FATAL_ERROR "tar binary was not found.")
 endif()
 
-string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
+# set sources
+target_sources(sysrepo PRIVATE ${LIB_SRC})
+
+# sysrepo executables, they call some private dependencies and compat functions directly
+get_target_property(SR_LINKED_LIBRARIES sysrepo LINK_LIBRARIES)
+
+if(ENABLE_SYSREPOCTL)
+    # sysrepoctl tool
+    add_executable(sysrepoctl ${SYSREPOCTL_SRC})
+    target_link_libraries(sysrepoctl sysrepo ${SR_LINKED_LIBRARIES})
+endif()
+
+if(ENABLE_SYSREPOCFG)
+    # sysrepocfg tool
+    add_executable(sysrepocfg ${SYSREPOCFG_SRC})
+    target_link_libraries(sysrepocfg sysrepo ${SR_LINKED_LIBRARIES})
+endif()
+
+if(ENABLE_SYSREPO_PLUGIND)
+    # sysrepo-plugind daemon
+    add_executable(sysrepo-plugind ${SYSREPOPLUGIND_SRC})
+    target_link_libraries(sysrepo-plugind sysrepo ${SR_LINKED_LIBRARIES})
+    if(SR_HAVE_SYSTEMD)
+        target_link_libraries(sysrepo-plugind Sysrepo::libsystemd)
+    endif()
+endif()
+
+if(ENABLE_SYSREPO_NOTIFD)
+    # sysrepo-notifd daemon
+    add_executable(sysrepo-notifd ${SYSREPONOTIFD_SRC})
+    target_link_libraries(sysrepo-notifd sysrepo ${SR_LINKED_LIBRARIES})
+    if(SR_HAVE_SYSTEMD)
+        target_link_libraries(sysrepo-notifd Sysrepo::libsystemd)
+    endif()
+endif()
 
 # generate files
 configure_file("${PROJECT_SOURCE_DIR}/src/config.h.in" "${PROJECT_BINARY_DIR}/config.h" ESCAPE_QUOTES @ONLY)
-configure_file("${PROJECT_SOURCE_DIR}/sysrepo.pc.in" "${PROJECT_BINARY_DIR}/sysrepo.pc" @ONLY)
 configure_file("${PROJECT_SOURCE_DIR}/src/executables/bin_common.h.in" "${PROJECT_BINARY_DIR}/bin_common.h" ESCAPE_QUOTES @ONLY)
 configure_file("${PROJECT_SOURCE_DIR}/src/executables/sysrepo-plugind.service.in" "${PROJECT_BINARY_DIR}/sysrepo-plugind.service" @ONLY)
 configure_file("${PROJECT_SOURCE_DIR}/src/executables/sysrepo-notifd/sysrepo-notifd.service.in" "${PROJECT_BINARY_DIR}/sysrepo-notifd.service" @ONLY)
@@ -685,7 +706,6 @@ install(TARGETS sysrepo EXPORT SysrepoTargets DESTINATION ${CMAKE_INSTALL_LIBDIR
 install(FILES ${PROJECT_BINARY_DIR}/include/sysrepo.h ${PROJECT_BINARY_DIR}/include/sysrepo_types.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(DIRECTORY ${PROJECT_BINARY_DIR}/include/sysrepo DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(FILES ${PROJECT_BINARY_DIR}/sysrepo.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
 install(DIRECTORY DESTINATION ${REPO_PATH}
         DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_WRITE GROUP_EXECUTE WORLD_READ WORLD_WRITE WORLD_EXECUTE)
 
@@ -725,25 +745,38 @@ if(INSTALL_SYSCTL_CONF)
     install(FILES "${PROJECT_SOURCE_DIR}/zz-sysrepo-disable-fs-protected_regular.conf" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/sysctl.d/")
 endif()
 
-# CMake config package, for the build tree and the installation
+# private dependencies are needed only to link the static library
 if(BUILD_SHARED_LIBS)
-    # the package version is the SO version, which all the dependent projects check
-    gen_config_package(Sysrepo ${SYSREPO_SOVERSION_FULL}
-        DEPENDENCIES
-            LibYANG ${LIBYANG_DEP_SOVERSION}
-        VARS
-            "PROJECT_VERSION" "${SYSREPO_VERSION}"
-            "REPO_PATH" "${REPO_PATH}"
-            "PLUGINS_PATH" "${SR_PLUGINS_PATH}"
-            "SRPD_PLUGINS_PATH" "${SRPD_PLUGINS_PATH}"
-            "GROUP" "${SYSREPO_GROUP}"
-            "UMASK" "${SYSREPO_UMASK}"
-        PATH_VARS
-            "SYSREPOCTL_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepoctl" "${CMAKE_INSTALL_BINDIR}/sysrepoctl"
-            "SYSREPOCFG_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepocfg" "${CMAKE_INSTALL_BINDIR}/sysrepocfg")
-else()
-    message(STATUS "Static build, CMake config package is not installed")
+    set(PKG_PRIVATE_DEPS "")
+    set(PKG_MODULE_DEPS "")
 endif()
+
+# CMake config package, for the build tree and the installation
+# the package version is the SO version, which all the dependent projects check
+gen_config_package(Sysrepo ${SYSREPO_SOVERSION_FULL}
+    CONFIG_DEPENDENCIES
+        ${PKG_DEPS}
+        ${PKG_PRIVATE_DEPS}
+    MODULE_DEPENDENCIES
+        ${PKG_MODULE_DEPS}
+    VARS
+        "PROJECT_VERSION" "${SYSREPO_VERSION}"
+        "REPO_PATH" "${REPO_PATH}"
+        "PLUGINS_PATH" "${SR_PLUGINS_PATH}"
+        "SRPD_PLUGINS_PATH" "${SRPD_PLUGINS_PATH}"
+        "GROUP" "${SYSREPO_GROUP}"
+        "UMASK" "${SYSREPO_UMASK}"
+    PATH_VARS
+        "SYSREPOCTL_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepoctl" "${CMAKE_INSTALL_BINDIR}/sysrepoctl"
+        "SYSREPOCFG_EXECUTABLE" "${PROJECT_BINARY_DIR}/sysrepocfg" "${CMAKE_INSTALL_BINDIR}/sysrepocfg")
+
+# drop the leading spaces of the appended values, only cosmetic in the .pc file
+string(STRIP "${PC_REQUIRES}" PC_REQUIRES)
+string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
+
+# generate and install pkg-config file
+configure_file("sysrepo.pc.in" "sysrepo.pc" @ONLY)
+install(FILES "${PROJECT_BINARY_DIR}/sysrepo.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 if(REPO_SHM_SETUP)
     install(CODE "
