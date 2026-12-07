@@ -652,7 +652,6 @@ if(CMAKE_THREAD_LIBS_INIT)
     # the thread library flag for the .pc file
     string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
 endif()
-set(CMAKE_REQUIRED_LIBRARIES pthread)
 
 # tar
 find_program(TAR_BINARY "tar")

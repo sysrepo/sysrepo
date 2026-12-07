@@ -22,7 +22,13 @@ add_test(NAME headers
 set(test_sources "tcommon.c")
 
 # check for pthread_barrier existence
+if(CMAKE_THREAD_LIBS_INIT)
+    list(APPEND CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+endif()
 check_function_exists(pthread_barrier_init SR_HAVE_PTHREAD_BARRIER)
+if(CMAKE_THREAD_LIBS_INIT)
+    list(REMOVE_ITEM CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+endif()
 if(NOT SR_HAVE_PTHREAD_BARRIER)
     list(APPEND test_sources "pthread_barrier.c")
 endif()
