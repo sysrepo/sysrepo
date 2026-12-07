@@ -38,6 +38,9 @@
 /** default data format for sysrepocfg */
 #define SRCFG_DEFAULT_FORMAT @SYSREPOCFG_DEFAULT_LYD_FORMAT@
 
+/** whether plugins are supported */
+#cmakedefine SR_HAVE_DLOPEN
+
 /** whether mkstemps is found on the system */
 #cmakedefine SR_HAVE_MKSTEMPS
 
