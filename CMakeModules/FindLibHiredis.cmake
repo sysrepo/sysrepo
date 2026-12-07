@@ -4,7 +4,7 @@
 #  LIBHIREDIS_FOUND - system has LibHiredis
 #  LIBHIREDIS_INCLUDE_DIRS - the LibHiredis include directory
 #  LIBHIREDIS_LIBRARIES - Link these to use LibHiredis
-#  LIBHIREDIS_VERSION - SO version of the found hiredis library
+#  LIBHIREDIS_VERSION - version of the found hiredis library
 #
 #  Author Ondrej Kusnirik <Ondrej.Kusnirik@cesnet.cz>
 #  Copyright (c) 2021 CESNET, z.s.p.o.
@@ -65,6 +65,26 @@ else()
         ${CMAKE_INSTALL_PREFIX}/lib
     )
 
+    if(LIBHIREDIS_INCLUDE_DIR AND LIBHIREDIS_LIBRARY)
+        # learn hiredis version
+        file(STRINGS ${LIBHIREDIS_INCLUDE_DIR}/hiredis/hiredis.h LIBHIREDIS_VERSION_MAJOR
+            REGEX "#define[ ]+HIREDIS_MAJOR[ ]+[0-9]+")
+        string(REGEX MATCH " [0-9]+" LIBHIREDIS_VERSION_MAJOR ${LIBHIREDIS_VERSION_MAJOR})
+        string(STRIP "${LIBHIREDIS_VERSION_MAJOR}" LIBHIREDIS_VERSION_MAJOR)
+
+        file(STRINGS ${LIBHIREDIS_INCLUDE_DIR}/hiredis/hiredis.h LIBHIREDIS_VERSION_MINOR
+            REGEX "#define[ ]+HIREDIS_MINOR[ ]+[0-9]+")
+        string(REGEX MATCH " [0-9]+" LIBHIREDIS_VERSION_MINOR ${LIBHIREDIS_VERSION_MINOR})
+        string(STRIP "${LIBHIREDIS_VERSION_MINOR}" LIBHIREDIS_VERSION_MINOR)
+
+        file(STRINGS ${LIBHIREDIS_INCLUDE_DIR}/hiredis/hiredis.h LIBHIREDIS_VERSION_PATCH
+            REGEX "#define[ ]+HIREDIS_PATCH[ ]+[0-9]+")
+        string(REGEX MATCH " [0-9]+" LIBHIREDIS_VERSION_PATCH ${LIBHIREDIS_VERSION_PATCH})
+        string(STRIP "${LIBHIREDIS_VERSION_PATCH}" LIBHIREDIS_VERSION_PATCH)
+
+        set(LIBHIREDIS_VERSION ${LIBHIREDIS_VERSION_MAJOR}.${LIBHIREDIS_VERSION_MINOR}.${LIBHIREDIS_VERSION_PATCH})
+    endif()
+
     set(LIBHIREDIS_INCLUDE_DIRS ${LIBHIREDIS_INCLUDE_DIR})
     set(LIBHIREDIS_LIBRARIES ${LIBHIREDIS_LIBRARY})
     mark_as_advanced(LIBHIREDIS_INCLUDE_DIR LIBHIREDIS_LIBRARY)
@@ -72,5 +92,6 @@ else()
     # handle the QUIETLY and REQUIRED arguments and set LIBHIREDIS_FOUND to TRUE
     # if all listed variables are TRUE
     find_package_handle_standard_args(LibHiredis FOUND_VAR LIBHIREDIS_FOUND
-        REQUIRED_VARS LIBHIREDIS_LIBRARY LIBHIREDIS_INCLUDE_DIR)
+        REQUIRED_VARS LIBHIREDIS_LIBRARY LIBHIREDIS_INCLUDE_DIR
+        VERSION_VAR LIBHIREDIS_VERSION)
 endif()
