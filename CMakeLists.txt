@@ -88,7 +88,7 @@ else()
     option(ENABLE_VALGRIND_TESTS "Build tests with valgrind" OFF)
 endif()
 option(ENABLE_EXAMPLES "Build examples." ON)
-set(PRINTED_CONTEXT_ADDRESS "" CACHE STRING "Address of the printed context, generated automatically by default.
+set(PRINTED_CONTEXT_ADDRESS "" CACHE STRING "Address of the printed context, computed at runtime when the main SHM is created by default.
 If set, it must be page-aligned and in a memory region unlikely to conflict with normal process allocation. Set to 0 to disable printed context.")
 option(ENABLE_COVERAGE "Build code coverage report from tests" OFF)
 option(ENABLE_COMMON_TARGETS "Define common custom target names such as 'doc' or 'uninstall', may cause conflicts when using add_subdirectory() to build this project" ON)
@@ -432,6 +432,10 @@ use_compat()
 
 # setup printed context - needs to be after use_compat()
 setup_printed_context()
+if(SR_PRINTED_LYCTX_RUNTIME)
+    # the printed context address is computed by the library
+    list(APPEND LIB_SRC src/pctx_addr_calculator.c)
+endif()
 
 # required functions
 list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)

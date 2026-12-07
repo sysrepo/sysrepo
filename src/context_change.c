@@ -109,7 +109,7 @@ context_is_up_to_date(sr_main_shm_t *main_shm, uint32_t content_id, uint32_t sch
         return 0;
     }
 
-    if (!SR_PRINTED_LYCTX_ADDRESS || (ATOMIC_LOAD_RELAXED(sr_yang_ctx.sr_opts) & SR_CTX_NO_PRINTED)) {
+    if (!main_shm->printed_ctx_addr || (ATOMIC_LOAD_RELAXED(sr_yang_ctx.sr_opts) & SR_CTX_NO_PRINTED)) {
         /* only YANG modules matter, schema-mount contexts can be created as needed for dynamic contexts */
         return 1;
     }
@@ -167,7 +167,7 @@ sr_lycc_lock(sr_conn_ctx_t *conn, sr_lock_mode_t mode, int lydmods_lock, const c
         sr_yang_ctx.ly_ctx = NULL;
 
         /* get the printed context from the SHM if it is supported/available */
-        sr_lycc_load_context(&sr_yang_ctx.ly_ctx_shm, &new_ctx);
+        sr_lycc_load_context(conn, &sr_yang_ctx.ly_ctx_shm, &new_ctx);
         if (!new_ctx) {
             /* failed to get the printed context, create a new non-printed one */
             if ((err_info = sr_ly_ctx_new(&new_ctx))) {
@@ -1207,15 +1207,16 @@ cleanup:
 }
 
 void
-sr_lycc_store_context(sr_shm_t *shm, struct ly_ctx *ctx)
+sr_lycc_store_context(sr_conn_ctx_t *conn, sr_shm_t *shm, struct ly_ctx *ctx)
 {
     sr_error_info_t *err_info = NULL;
     int ctx_size = 0, fd = -1, prev_file_rc;
     void *mem = NULL, *mem_end;
     char *shm_name_tmp = NULL, *shm_name = NULL;
     struct stat st;
+    void *addr = (void *)SR_CONN_MAIN_SHM(conn)->printed_ctx_addr;
 
-    if (!SR_PRINTED_LYCTX_ADDRESS) {
+    if (!addr) {
         /* printed context not supported */
         goto cleanup;
     }
@@ -1260,14 +1261,14 @@ sr_lycc_store_context(sr_shm_t *shm, struct ly_ctx *ctx)
 
     /* allocate memory for the printed context, use the same address as the resulting address,
      * so that when this context is used, the pointers in the printed context will point to the right place */
-    mem = mmap((void *)SR_PRINTED_LYCTX_ADDRESS, ctx_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
+    mem = mmap(addr, ctx_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
     if (mem == MAP_FAILED) {
         sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context (%s).", strerror(errno));
         mem = NULL;
         goto cleanup;
-    } else if (mem != SR_PRINTED_LYCTX_ADDRESS) {
+    } else if (mem != addr) {
         /* kernels without MAP_FIXED_NOREPLACE support use the address only as a hint */
-        sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", SR_PRINTED_LYCTX_ADDRESS);
+        sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", addr);
         goto cleanup;
     }
 
@@ -1319,15 +1320,16 @@ cleanup:
 }
 
 void
-sr_lycc_load_context(sr_shm_t *shm, struct ly_ctx **ctx)
+sr_lycc_load_context(sr_conn_ctx_t *conn, sr_shm_t *shm, struct ly_ctx **ctx)
 {
     sr_error_info_t *err_info = NULL;
     size_t shm_file_size = 0;
     char *shm_name = NULL;
+    void *addr = (void *)SR_CONN_MAIN_SHM(conn)->printed_ctx_addr;
 
     *ctx = NULL;
 
-    if (!SR_PRINTED_LYCTX_ADDRESS || (ATOMIC_LOAD_RELAXED(sr_yang_ctx.sr_opts) & SR_CTX_NO_PRINTED)) {
+    if (!addr || (ATOMIC_LOAD_RELAXED(sr_yang_ctx.sr_opts) & SR_CTX_NO_PRINTED)) {
         /* printed context not supported */
         goto cleanup;
     }
@@ -1366,14 +1368,14 @@ sr_lycc_load_context(sr_shm_t *shm, struct ly_ctx **ctx)
         }
 
         /* map the shared memory to the address the context was printed to */
-        shm->addr = mmap((void *)SR_PRINTED_LYCTX_ADDRESS, shm_file_size, PROT_READ, MAP_PRIVATE | MAP_FIXED_NOREPLACE, shm->fd, 0);
+        shm->addr = mmap(addr, shm_file_size, PROT_READ, MAP_PRIVATE | MAP_FIXED_NOREPLACE, shm->fd, 0);
         if (shm->addr == MAP_FAILED) {
             sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context (%s).", strerror(errno));
             shm->addr = NULL;
             goto cleanup;
-        } else if (shm->addr != SR_PRINTED_LYCTX_ADDRESS) {
+        } else if (shm->addr != addr) {
             /* kernels without MAP_FIXED_NOREPLACE support use the address only as a hint */
-            sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", SR_PRINTED_LYCTX_ADDRESS);
+            sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", addr);
             munmap(shm->addr, shm_file_size);
             shm->addr = NULL;
             goto cleanup;

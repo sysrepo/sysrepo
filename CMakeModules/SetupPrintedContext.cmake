@@ -1,19 +1,20 @@
 # Configure printed libyang context address.
 #
 # The following variables are used:
-# PRINTED_CONTEXT_ADDRESS - Pre-defined address to use for the printed context mapping, "" if not set, 0 if disabled
+# PRINTED_CONTEXT_ADDRESS - "" (default) to compute the address at runtime, 0 to disable the printed context,
+#                           any other value is a fixed page-aligned address used as is
 #
-# The following cache variables are set:
-# PRINTED_CONTEXT_ADDRESS - The final address used for printed context mapping
+# The following variables are set in the parent scope:
+# SR_PRINTED_LYCTX_RUNTIME - Set if the address is computed at runtime, when the main SHM is created
+# SR_PRINTED_LYCTX_ADDRESS - The fixed address, 0 if computed at runtime or if the printed context is disabled
 #
 # Behavior:
-# 1. Checks if MAP_FIXED_NOREPLACE is available on the system
-# 2. If PRINTED_CONTEXT_ADDRESS is provided, uses that address
-# 3. If not provided, attempts to calculate address using pctx_addr_calculator.c
-# 4. If MAP_FIXED_NOREPLACE is unavailable:
-#    - Requires manual PRINTED_CONTEXT_ADDRESS and warns about ASLR
-#    - Falls back to MAP_FIXED with potential undefined behavior
-# 5. Sets PRINTED_CONTEXT_ADDRESS for use in source code
+# 1. If PRINTED_CONTEXT_ADDRESS is 0, the printed context is disabled
+# 2. If PRINTED_CONTEXT_ADDRESS is empty, the process creating the main SHM computes the address with
+#    src/pctx_addr_calculator.c, so that it fits the page size and the virtual address space of the running
+#    kernel, MAP_FIXED_NOREPLACE and sbrk() are required, the printed context is disabled otherwise
+# 3. If PRINTED_CONTEXT_ADDRESS is set, this address is used, if MAP_FIXED_NOREPLACE is unavailable, MAP_FIXED
+#    is used instead with potential undefined behavior, and a warning about ASLR is printed
 #
 # Author Roman Janota <janota@cesnet.cz>
 # Copyright (c) 2025 CESNET, z.s.p.o.
@@ -26,71 +27,42 @@
 #
 
 function(SETUP_PRINTED_CONTEXT)
-    # get the docstring for the address
-    get_property(PRINTED_CONTEXT_ADDRESS_DOCSTRING CACHE PRINTED_CONTEXT_ADDRESS PROPERTY HELPSTRING)
+    # printed context disabled unless set otherwise
+    set(SR_PRINTED_LYCTX_ADDRESS 0 PARENT_SCOPE)
 
-    # handle case when MAP_FIXED_NOREPLACE is not available
-    if(NOT HAVE_MAP_FIXED_NOREPLACE)
-        # MAP_FIXED_NOREPLACE is not available, but printed context may still be used with MAP_FIXED
-        if(NOT "${PRINTED_CONTEXT_ADDRESS}" STREQUAL "" AND NOT "${PRINTED_CONTEXT_ADDRESS}" STREQUAL "0")
-            message(WARNING "MAP_FIXED_NOREPLACE not available, but printed context enabled. "
-                            "Consider disabling ASLR (Address Space Layout Randomization) to avoid overwriting existing memory mappings.")
-            message(STATUS "Printed context: enabled (using provided address ${PRINTED_CONTEXT_ADDRESS})")
-        else()
-            # no address provided, printed context cannot be used, we can end here
-            message(WARNING "MAP_FIXED_NOREPLACE not available and no valid address provided. "
-                            "Provide page-aligned PRINTED_CONTEXT_ADDRESS to use printed context.")
-            message(STATUS "Printed context: disabled")
-            set(PRINTED_CONTEXT_ADDRESS 0 CACHE STRING "${PRINTED_CONTEXT_ADDRESS_DOCSTRING}" FORCE)
-        endif()
-
-        return()
-    endif()
-
-    # check if no address is provided
-    if("${PRINTED_CONTEXT_ADDRESS}" STREQUAL "")
-        # calculate printed context address
-        # no point compiling the calculator if sbrk() is not available
-        if (NOT HAVE_SBRK)
-            message(WARNING "sbrk() is required to calculate printed context address, but it is not available. "
-                            "Provide PRINTED_CONTEXT_ADDRESS manually to enable printed context.")
-            message(STATUS "Printed context: disabled")
-            set(PRINTED_CONTEXT_ADDRESS 0 CACHE STRING "${PRINTED_CONTEXT_ADDRESS_DOCSTRING}" FORCE)
-            return()
-        endif()
-
-        # compile and run the address calculator
-        # build tree dir cannot be the same as the main build tree dir on older versions of CMake
-        # see https://cmake.cmake.narkive.com/sRBrNTsf/error-attempt-at-a-recursive-or-nested-try-compile-in-directory
-        try_run(exec_result compile_result
-            ${CMAKE_BINARY_DIR}/CMakeFiles/CMakeTmp "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules/pctx_addr_calculator.c"
-            COMPILE_OUTPUT_VARIABLE compile_output
-            RUN_OUTPUT_VARIABLE calculated_addr
-        )
-
-        if (NOT compile_result)
-            message(WARNING "Failed to compile address calculator:\n${compile_output}\n"
-                            "Provide PRINTED_CONTEXT_ADDRESS manually to enable printed context.")
-            message(STATUS "Printed context: disabled")
-            set(PRINTED_CONTEXT_ADDRESS 0 CACHE STRING "${PRINTED_CONTEXT_ADDRESS_DOCSTRING}" FORCE)
-            return()
-        endif()
-
-        if(exec_result EQUAL 0)
-            # overwrite the cached address
-            set(PRINTED_CONTEXT_ADDRESS ${calculated_addr} CACHE STRING "${PRINTED_CONTEXT_ADDRESS_DOCSTRING}" FORCE)
-            message(STATUS "Printed context: enabled (using generated address ${PRINTED_CONTEXT_ADDRESS})")
-        else()
-            message(WARNING "Address calculator failed to run. "
-                            "Provide PRINTED_CONTEXT_ADDRESS manually to enable printed context.")
-            message(STATUS "Printed context: disabled")
-            set(PRINTED_CONTEXT_ADDRESS 0 CACHE STRING "${PRINTED_CONTEXT_ADDRESS_DOCSTRING}" FORCE)
-        endif()
-    elseif("${PRINTED_CONTEXT_ADDRESS}" STREQUAL "0")
+    if("${PRINTED_CONTEXT_ADDRESS}" STREQUAL "0")
         # address is 0, printed context is disabled
         message(STATUS "Printed context: disabled")
+    elseif("${PRINTED_CONTEXT_ADDRESS}" STREQUAL "")
+        # no address provided, compute it at runtime
+        if(NOT HAVE_MAP_FIXED_NOREPLACE)
+            message(WARNING "MAP_FIXED_NOREPLACE is required to compute printed context address at runtime, but it is not available. "
+                            "Provide page-aligned PRINTED_CONTEXT_ADDRESS to use printed context.")
+            message(STATUS "Printed context: disabled")
+            return()
+        endif()
+        if(NOT HAVE_SBRK)
+            message(WARNING "sbrk() is required to compute printed context address at runtime, but it is not available. "
+                            "Provide page-aligned PRINTED_CONTEXT_ADDRESS to use printed context.")
+            message(STATUS "Printed context: disabled")
+            return()
+        endif()
+
+        message(STATUS "Printed context: enabled (address computed at runtime)")
+        set(SR_PRINTED_LYCTX_RUNTIME ON PARENT_SCOPE)
     else()
         # address provided, use it
+        if(NOT "${PRINTED_CONTEXT_ADDRESS}" MATCHES "^(0[xX][0-9a-fA-F]+|[1-9][0-9]*)$")
+            message(FATAL_ERROR "Invalid PRINTED_CONTEXT_ADDRESS \"${PRINTED_CONTEXT_ADDRESS}\", "
+                                "expected empty, 0 or a page-aligned address.")
+        endif()
+        if(NOT HAVE_MAP_FIXED_NOREPLACE)
+            # MAP_FIXED_NOREPLACE is not available, but printed context may still be used with MAP_FIXED
+            message(WARNING "MAP_FIXED_NOREPLACE not available, but printed context enabled. "
+                            "Consider disabling ASLR (Address Space Layout Randomization) to avoid overwriting existing memory mappings.")
+        endif()
+
         message(STATUS "Printed context: enabled (using provided address ${PRINTED_CONTEXT_ADDRESS})")
+        set(SR_PRINTED_LYCTX_ADDRESS ${PRINTED_CONTEXT_ADDRESS} PARENT_SCOPE)
     endif()
 endfunction()

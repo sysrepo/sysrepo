@@ -25,7 +25,7 @@
 #include "common_types.h"
 #include "sysrepo_types.h"
 
-#define SR_SHM_VER 23   /**< Main, mod, and ext SHM version of their expected content structures. */
+#define SR_SHM_VER 24   /**< Main, mod, and ext SHM version of their expected content structures. */
 #define SR_MAIN_SHM_LOCK "sr_main_lock"     /**< Main SHM file lock name. */
 
 /**
@@ -208,6 +208,8 @@ typedef struct {
     pthread_mutex_t lydmods_lock;   /**< Process-shared lock for modifying SR internal module data. */
     uint32_t content_id;            /**< Context content ID of the latest context. */
     uint32_t schema_mount_data_id;  /**< ID of the latest schema mount data change. */
+    uintptr_t printed_ctx_addr;     /**< Address to map the printed context to, set when main SHM is created,
+                                         fixed or computed, 0 if printed context is not used. */
 
     ATOMIC_T new_sr_cid;        /**< Connection ID for a new connection. */
     ATOMIC_T new_sr_sid;        /**< SID for a new session. */
