@@ -564,7 +564,7 @@ endif()
 # sysrepo
 set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
 add_library(sysrepo ${LIB_SRC})
-set_target_properties(sysrepo PROPERTIES COMPILE_FLAGS "-fvisibility=hidden" VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
+set_target_properties(sysrepo PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${SYSREPO_SOVERSION_FULL} SOVERSION ${SYSREPO_SOVERSION})
 target_include_directories(sysrepo PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # private dependencies
