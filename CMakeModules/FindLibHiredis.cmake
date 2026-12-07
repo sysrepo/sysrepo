@@ -5,6 +5,7 @@
 #  LIBHIREDIS_INCLUDE_DIRS - the LibHiredis include directory
 #  LIBHIREDIS_LIBRARIES - Link these to use LibHiredis
 #  LIBHIREDIS_VERSION - version of the found hiredis library
+#  Sysrepo::libhiredis - imported target of the library
 #
 #  Author Ondrej Kusnirik <Ondrej.Kusnirik@cesnet.cz>
 #  Copyright (c) 2021 CESNET, z.s.p.o.
@@ -94,4 +95,11 @@ else()
     find_package_handle_standard_args(LibHiredis FOUND_VAR LIBHIREDIS_FOUND
         REQUIRED_VARS LIBHIREDIS_LIBRARY LIBHIREDIS_INCLUDE_DIR
         VERSION_VAR LIBHIREDIS_VERSION)
+endif()
+
+if(LIBHIREDIS_FOUND AND NOT TARGET Sysrepo::libhiredis)
+    add_library(Sysrepo::libhiredis UNKNOWN IMPORTED)
+    set_target_properties(Sysrepo::libhiredis PROPERTIES
+        IMPORTED_LOCATION "${LIBHIREDIS_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LIBHIREDIS_INCLUDE_DIRS}")
 endif()
