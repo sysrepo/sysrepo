@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.12...3.28.1)
 
 project(sysrepo C)
-set(SYSREPO_DESC "YANG-based system repository for all-around configuration management.")
+set(SYSREPO_DESCRIPTION "YANG-based system repository for all-around configuration management.")
 
 # include custom Modules
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules/")
@@ -423,7 +423,7 @@ if ("${BUILD_TYPE_UPPER}" STREQUAL "DEBUG")
 endif()
 
 if("${BUILD_TYPE_UPPER}" STREQUAL "DOCONLY")
-    gen_doc("${DOXY_FILES}" ${SYSREPO_VERSION} ${SYSREPO_DESC} ${PROJECT_LOGO})
+    gen_doc("${DOXY_FILES}" ${SYSREPO_VERSION} ${SYSREPO_DESCRIPTION} ${PROJECT_LOGO})
     return()
 endif()
 
@@ -805,7 +805,7 @@ endif()
 
 # generate doxygen documentation
 if(ENABLE_COMMON_TARGETS)
-    gen_doc("${DOXY_FILES}" ${SYSREPO_VERSION} ${SYSREPO_DESC} ${PROJECT_LOGO})
+    gen_doc("${DOXY_FILES}" ${SYSREPO_VERSION} ${SYSREPO_DESCRIPTION} ${PROJECT_LOGO})
 endif()
 
 # generate API/ABI report
