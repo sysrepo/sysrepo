@@ -19,7 +19,9 @@ endforeach(app_name)
 add_executable(notifd_client notifd/notifd_client.c)
 target_link_libraries(notifd_client sysrepo)
 
-# oven plugin
-add_library(oven MODULE plugin/oven.c)
-set_target_properties(oven PROPERTIES PREFIX "")
-target_link_libraries(oven sysrepo)
+# oven plugin, a static build does not support plugins
+if(BUILD_SHARED_LIBS)
+    add_library(oven MODULE plugin/oven.c)
+    set_target_properties(oven PROPERTIES PREFIX "")
+    target_link_libraries(oven sysrepo)
+endif()
