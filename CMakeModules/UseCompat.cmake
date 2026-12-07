@@ -85,7 +85,7 @@ macro(USE_COMPAT)
     # compat functions, hidden so that a shared library does not export them
     add_library(srcompat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
     target_include_directories(srcompat PUBLIC ${PROJECT_BINARY_DIR}/compat)
-    set_target_properties(srcompat PROPERTIES POSITION_INDEPENDENT_CODE ON COMPILE_FLAGS "-fvisibility=hidden")
+    set_target_properties(srcompat PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
     # the compat functions call pthread functions
     target_link_libraries(srcompat PUBLIC Threads::Threads)
