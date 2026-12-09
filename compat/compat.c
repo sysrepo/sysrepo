@@ -14,6 +14,9 @@
 #define _POSIX_C_SOURCE 200809L /* fdopen, _POSIX_PATH_MAX, strdup */
 #define _ISOC99_SOURCE /* vsnprintf */
 
+/* weak definitions, a static build links several libraries with the same compat functions */
+#define COMPAT_DECL __attribute__((weak))
+
 #include "compat.h"
 
 #include <errno.h>
@@ -29,7 +32,7 @@
 #include <unistd.h>
 
 #ifndef HAVE_PTHREAD_MUTEX_TIMEDLOCK
-int
+COMPAT_DECL int
 pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *abstime)
 {
     int64_t nsec_diff;
@@ -69,7 +72,7 @@ pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *abstime)
 #endif
 
 #ifndef HAVE_PTHREAD_MUTEX_CLOCKLOCK
-int
+COMPAT_DECL int
 pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clockid, const struct timespec *abstime)
 {
     /* only real time supported without this function */
@@ -83,7 +86,7 @@ pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clockid, const struct 
 #endif
 
 #ifndef HAVE_PTHREAD_RWLOCK_CLOCKRDLOCK
-int
+COMPAT_DECL int
 pthread_rwlock_clockrdlock(pthread_rwlock_t *rwlock, clockid_t clockid, const struct timespec *abstime)
 {
     /* only real time supported without this function */
@@ -97,7 +100,7 @@ pthread_rwlock_clockrdlock(pthread_rwlock_t *rwlock, clockid_t clockid, const st
 #endif
 
 #ifndef HAVE_PTHREAD_RWLOCK_CLOCKWRLOCK
-int
+COMPAT_DECL int
 pthread_rwlock_clockwrlock(pthread_rwlock_t *rwlock, clockid_t clockid, const struct timespec *abstime)
 {
     /* only real time supported without this function */
@@ -111,7 +114,7 @@ pthread_rwlock_clockwrlock(pthread_rwlock_t *rwlock, clockid_t clockid, const st
 #endif
 
 #ifndef HAVE_PTHREAD_COND_CLOCKWAIT
-int
+COMPAT_DECL int
 pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex, clockid_t UNUSED(clockid),
         const struct timespec *abstime)
 {
@@ -122,7 +125,7 @@ pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex, clockid_t U
 #endif
 
 #ifndef HAVE_VDPRINTF
-int
+COMPAT_DECL int
 vdprintf(int fd, const char *format, va_list ap)
 {
     FILE *stream;
@@ -139,7 +142,7 @@ vdprintf(int fd, const char *format, va_list ap)
 #endif
 
 #ifndef HAVE_ASPRINTF
-int
+COMPAT_DECL int
 asprintf(char **strp, const char *fmt, ...)
 {
     int ret;
@@ -154,7 +157,7 @@ asprintf(char **strp, const char *fmt, ...)
 #endif
 
 #ifndef HAVE_VASPRINTF
-int
+COMPAT_DECL int
 vasprintf(char **strp, const char *fmt, va_list ap)
 {
     va_list ap2;
@@ -174,7 +177,7 @@ vasprintf(char **strp, const char *fmt, va_list ap)
 #endif
 
 #ifndef HAVE_GETLINE
-ssize_t
+COMPAT_DECL ssize_t
 getline(char **lineptr, size_t *n, FILE *stream)
 {
     static char line[256];
@@ -217,7 +220,7 @@ getline(char **lineptr, size_t *n, FILE *stream)
 #endif
 
 #ifndef HAVE_STRNDUP
-char *
+COMPAT_DECL char *
 strndup(const char *s, size_t n)
 {
     char *buf;
@@ -238,7 +241,7 @@ strndup(const char *s, size_t n)
 #endif
 
 #ifndef HAVE_STRNSTR
-char *
+COMPAT_DECL char *
 strnstr(const char *s, const char *find, size_t slen)
 {
     char c, sc;
@@ -264,7 +267,7 @@ strnstr(const char *s, const char *find, size_t slen)
 #endif
 
 #ifndef HAVE_STRCHRNUL
-char *
+COMPAT_DECL char *
 strchrnul(const char *s, int c)
 {
     char *p = strchr(s, c);
@@ -275,7 +278,7 @@ strchrnul(const char *s, int c)
 #endif
 
 #ifndef HAVE_GET_CURRENT_DIR_NAME
-char *
+COMPAT_DECL char *
 get_current_dir_name(void)
 {
     char tmp[_POSIX_PATH_MAX];
