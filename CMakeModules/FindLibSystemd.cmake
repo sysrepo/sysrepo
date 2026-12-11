@@ -6,6 +6,7 @@
 #  LIBSYSTEMD_INCLUDE_DIRS - the LibSystemd include directory
 #  LIBSYSTEMD_LIBRARIES - link these to use LibSystemd
 #  SYSTEMD_UNIT_DIR - directory with systemd system unit files
+#  Sysrepo::libsystemd - imported target of the library
 #
 #  Author Michal Vasko <mvasko@cesnet.cz>
 #  Copyright (c) 2022 - 2026 CESNET, z.s.p.o.
@@ -97,10 +98,17 @@ else()
 
     set(LIBSYSTEMD_INCLUDE_DIRS ${LIBSYSTEMD_INCLUDE_DIR})
     set(LIBSYSTEMD_LIBRARIES ${LIBSYSTEMD_LIBRARY})
-    mark_as_advanced(LIBSYSTEMD_INCLUDE_DIRS LIBSYSTEMD_LIBRARIES)
+    mark_as_advanced(LIBSYSTEMD_INCLUDE_DIR LIBSYSTEMD_LIBRARY)
 
     # handle the QUIETLY and REQUIRED arguments and set LIBSYSTEMD_FOUND to TRUE
     # if all listed variables are TRUE
     find_package_handle_standard_args(LibSystemd FOUND_VAR LIBSYSTEMD_FOUND
         REQUIRED_VARS LIBSYSTEMD_LIBRARY LIBSYSTEMD_INCLUDE_DIR SYSTEMD_UNIT_DIR)
+endif()
+
+if(LIBSYSTEMD_FOUND AND NOT TARGET Sysrepo::libsystemd)
+    add_library(Sysrepo::libsystemd UNKNOWN IMPORTED)
+    set_target_properties(Sysrepo::libsystemd PROPERTIES
+        IMPORTED_LOCATION "${LIBSYSTEMD_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LIBSYSTEMD_INCLUDE_DIRS}")
 endif()

@@ -19,7 +19,6 @@
 #include "compat.h"
 
 #include <dirent.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <getopt.h>
@@ -37,6 +36,10 @@
 #include "bin_common.h"
 #include "srpd_common.h"
 #include "sysrepo.h"
+
+#ifdef SR_HAVE_DLOPEN
+# include <dlfcn.h>
+#endif
 
 #ifdef SR_HAVE_SYSTEMD
 # include <systemd/sd-daemon.h>
@@ -170,6 +173,8 @@ handle_signals(void)
     sigaction(SIGTTOU, &action, NULL);
 }
 
+#ifdef SR_HAVE_DLOPEN
+
 static int
 get_plugins_dir(const char **plugins_dir)
 {
@@ -207,6 +212,8 @@ get_plugins_dir(const char **plugins_dir)
     *plugins_dir = sr_plugins_dir;
     return 0;
 }
+
+#endif
 
 static void
 daemon_init(int debug, sr_log_level_t log_level)
@@ -263,15 +270,19 @@ daemon_init(int debug, sr_log_level_t log_level)
 static int
 load_plugins(struct srpd_plugin_s **plugins, int *plugin_count)
 {
-    void *mem, *handle;
+    void *mem;
     struct srpd_plugin_s *plugin;
+    int rc = 0;
+    uint32_t i;
+
+#ifdef SR_HAVE_DLOPEN
+    void *handle;
     DIR *dir;
     struct dirent *ent;
     const char *plugins_dir;
     char *path;
     size_t name_len;
-    int rc = 0;
-    uint32_t i;
+#endif
 
     *plugins = NULL;
     *plugin_count = 0;
@@ -297,6 +308,7 @@ load_plugins(struct srpd_plugin_s **plugins, int *plugin_count)
         ++(*plugin_count);
     }
 
+#ifdef SR_HAVE_DLOPEN
     /* get plugins directory */
     if (get_plugins_dir(&plugins_dir)) {
         error_print(0, "srpd_get_plugins_dir failed (%s)", strerror(errno));
@@ -381,6 +393,7 @@ load_plugins(struct srpd_plugin_s **plugins, int *plugin_count)
     }
 
     closedir(dir);
+#endif
     return rc;
 }
 
@@ -467,7 +480,11 @@ main(int argc, char **argv)
     sr_session_ctx_t *sess = NULL;
     sr_log_level_t log_level = SR_LL_ERR;
     int plugin_count = 0, i, r, rc = EXIT_FAILURE, opt, debug = 0, pidfd = -1, fatal_fail = 0;
-    const char *plugins_dir, *pidfile = NULL;
+    const char *pidfile = NULL;
+
+#ifdef SR_HAVE_DLOPEN
+    const char *plugins_dir;
+#endif
 
     struct option options[] = {
         {"help",              no_argument,       NULL, 'h'},
@@ -519,6 +536,7 @@ main(int argc, char **argv)
             break;
         case 'P':
             /* plugin-install */
+#ifdef SR_HAVE_DLOPEN
             if (get_plugins_dir(&plugins_dir)) {
                 goto cleanup;
             }
@@ -529,6 +547,9 @@ main(int argc, char **argv)
             }
 
             rc = EXIT_SUCCESS;
+#else
+            error_print(0, "Plugins are not supported.");
+#endif
             goto cleanup;
         case 'p':
             pidfile = optarg;
@@ -631,9 +652,11 @@ cleanup:
             plugins[plugin_count - 1].cleanup_cb(sess, plugins[plugin_count - 1].private_data);
         }
 
+#ifdef SR_HAVE_DLOPEN
         if (plugins[plugin_count - 1].handle) {
             dlclose(plugins[plugin_count - 1].handle);
         }
+#endif
         free(plugins[plugin_count - 1].plugin_name);
         --plugin_count;
     }

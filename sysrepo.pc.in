@@ -3,10 +3,11 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
 
 Name: @PROJECT_NAME@
-Description: @SYSREPO_DESC@
+Description: @SYSREPO_DESCRIPTION@
 Version: @SYSREPO_VERSION@
-Requires.private: libyang
+Requires: @PC_REQUIRES@
 Libs: -L${libdir} -lsysrepo
+Libs.private: @PC_LIBS_PRIVATE@
 Cflags: -I${includedir}
 
 SR_REPO_PATH=@REPO_PATH@
