@@ -1,0 +1,159 @@
+name: sysrepo release packages
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: &systems
+        config:
+          - {
+            name: "DEB build, Debian 13",
+            id: "debian-13-amd64",
+            image: "debian:13",
+            pkg-setup: "apt-get update -q",
+            pkg-cmd: "apt-get install -yq",
+            pkg-packages: "curl ca-certificates pipx git",
+            pipx-install: ""
+          }
+          - {
+            name: "DEB build, Ubuntu 26.04",
+            id: "ubuntu-26.04-amd64",
+            image: "ubuntu:26.04",
+            pkg-setup: "apt-get update -q",
+            pkg-cmd: "apt-get install -yq",
+            pkg-packages: "curl ca-certificates pipx git",
+            pipx-install: ""
+          }
+          - {
+            name: "DEB build, Ubuntu 24.04",
+            id: "ubuntu-24.04-amd64",
+            image: "ubuntu:24.04",
+            pkg-setup: "apt-get update -q",
+            pkg-cmd: "apt-get install -yq",
+            pkg-packages: "curl ca-certificates pipx git",
+            pipx-install: ""
+          }
+          - {
+            name: "RPM build, Rocky Linux 9",
+            id: "rocky-9-amd64",
+            image: "rockylinux:9",
+            pkg-setup: "dnf -y install dnf-plugins-core && dnf config-manager --set-enabled crb devel",
+            pkg-cmd: "dnf -y install",
+            pkg-packages: "python3-pip git",
+            pipx-install: "python3 -m pip install pipx"
+          }
+          - {
+            name: "RPM build, Fedora 45",
+            id: "fedora-45-amd64",
+            image: "fedora:45",
+            pkg-setup: "",
+            pkg-cmd: "dnf -y install",
+            pkg-packages: "pipx git",
+            pipx-install: ""
+          }
+          - {
+            name: "RPM build, Fedora 44",
+            id: "fedora-44-amd64",
+            image: "fedora:44",
+            pkg-setup: "",
+            pkg-cmd: "dnf -y install",
+            pkg-packages: "pipx git",
+            pipx-install: ""
+          }
+    container:
+      image: ${{ matrix.config.image }}
+    steps:
+      - name: Deps-packages
+        run: |
+            ${{ matrix.config.pkg-setup }}
+            ${{ matrix.config.pkg-cmd }} ${{ matrix.config.pkg-packages }}
+            ${{ matrix.config.pipx-install }}
+            # outside /github/home, which belongs to the runner user and newer pipx refuses
+            PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install apkg
+            apkg system-setup
+
+      - uses: actions/checkout@main
+
+      - name: Deps-libyang
+        run: |
+          # packages of the latest libyang release, fails if it has none for this system yet
+          mkdir libyang
+          curl -fL https://github.com/CESNET/libyang/releases/latest/download/libyang-${{ matrix.config.id }}.tar.gz | tar xz -C libyang
+          ${{ matrix.config.pkg-cmd }} ./libyang/*
+
+      - name: Build-package
+        run: |
+          # the container runs as root, the checked out workspace belongs to the runner user
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # install the build dependencies, build, and collect the packages apkg lists as built
+          pkgs=$(apkg build -b)
+          mkdir dist
+          cp -t dist $pkgs
+          tar czf sysrepo-${{ matrix.config.id }}.tar.gz -C dist .
+
+      - uses: actions/upload-artifact@main
+        with:
+          name: build-sysrepo-${{ matrix.config.id }}
+          path: |
+            sysrepo-${{ matrix.config.id }}.tar.gz
+            libyang
+          if-no-files-found: error
+
+  test:
+    name: Test of ${{ matrix.config.name }}
+    runs-on: ubuntu-latest
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix: *systems
+    container:
+      image: ${{ matrix.config.image }}
+    steps:
+      - uses: actions/download-artifact@main
+        with:
+          name: build-sysrepo-${{ matrix.config.id }}
+
+      - name: Install
+        run: |
+          # into a clean system, which also runs the install scripts of the packages
+          ${{ matrix.config.pkg-setup }}
+          mkdir sysrepo
+          tar xzf sysrepo-${{ matrix.config.id }}.tar.gz -C sysrepo
+          ${{ matrix.config.pkg-cmd }} ./libyang/* ./sysrepo/*
+
+      - name: Smoke-test
+        run: |
+          sysrepoctl -l
+          sysrepocfg -X -d running
+
+      - uses: actions/upload-artifact@main
+        with:
+          name: sysrepo-${{ matrix.config.id }}
+          path: sysrepo-${{ matrix.config.id }}.tar.gz
+          if-no-files-found: error
+
+  upload:
+    name: Attach packages to the release
+    runs-on: ubuntu-latest
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@main
+        with:
+          pattern: sysrepo-*
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" sysrepo-*/*.tar.gz --clobber -R "$GITHUB_REPOSITORY"
