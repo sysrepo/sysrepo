@@ -4,8 +4,8 @@
  * @brief Functions for simplified manipulation with callback errors.
  *
  * @copyright
- * Copyright (c) 2018 - 2024 Deutsche Telekom AG.
- * Copyright (c) 2018 - 2024 CESNET, z.s.p.o.
+ * Copyright (c) 2018 - 2026 Deutsche Telekom AG.
+ * Copyright (c) 2018 - 2026 CESNET, z.s.p.o.
  *
  * This source code is licensed under BSD 3-Clause License (the "License").
  * You may not use this file except in compliance with the License.
@@ -88,6 +88,24 @@ int sr_session_set_netconf_error2(sr_session_ctx_t *session, const char *error_t
 /**
  * @brief Set NETCONF plugin callback error or add another if a NETCONF error has already been set.
  *
+ * Similar functionality to ::sr_session_set_netconf_error() or ::sr_session_set_netconf_error2() but allows
+ * setting namespaces and nested children in error-info elements.
+ *
+ * @param[in,out] err_info Error info to create or add to.
+ * @param[in] error_type NETCONF error type.
+ * @param[in] error_tag NETCONF error tag.
+ * @param[in] error_app_tag Optional NETCONF error app tag.
+ * @param[in] error_path Optional NETCONF error path.
+ * @param[in] error_message NETCONF error message.
+ * @param[in] error_info_xml Optional XML string representing the error-info element(s).
+ * @return Error code (::SR_ERR_OK on success).
+ */
+int sr_session_set_netconf_error3(sr_session_ctx_t *session, const char *error_type, const char *error_tag,
+        const char *error_app_tag, const char *error_path, const char *error_message, const char *error_info_xml);
+
+/**
+ * @brief Set NETCONF plugin callback error or add another if a NETCONF error has already been set.
+ *
  * Similar functionality to ::sr_session_set_netconf_error().
  *
  * @param[in,out] err_info Error info to create or add to.
@@ -142,6 +160,21 @@ int srplg_errinfo_set_netconf_error2(sr_error_info_t **err_info, const char *err
 int sr_err_get_netconf_error(const sr_error_info_err_t *err, const char **error_type, const char **error_tag,
         const char **error_app_tag, const char **error_path, const char **error_message,
         const char ***error_info_elements, const char ***error_info_values, uint32_t *error_info_count);
+
+/**
+ * @brief Get NETCONF callback error.
+ *
+ * @param[in] err NETCONF error to read.
+ * @param[out] error_type NETCONF error type.
+ * @param[out] error_tag NETCONF error tag.
+ * @param[out] error_app_tag NETCONF error app tag, set to NULL if none.
+ * @param[out] error_path NETCONF error path, set to NULL if none.
+ * @param[out] error_message NETCONF error message.
+ * @param[out] error_info_xml XML string of NETCONF error info elements, set to NULL if none.
+ * @return Error code (::SR_ERR_OK on success).
+ */
+int sr_err_get_netconf_error2(const sr_error_info_err_t *err, const char **error_type, const char **error_tag,
+        const char **error_app_tag, const char **error_path, const char **error_message, const char **error_info_xml);
 
 /**
  * @brief Deprecated, every NETCONF error has its own @p err, use ::sr_err_get_netconf_error().

@@ -4,8 +4,8 @@
  * @brief Functions for simplified manipulation with callback errors.
  *
  * @copyright
- * Copyright (c) 2018 - 2024 Deutsche Telekom AG.
- * Copyright (c) 2018 - 2024 CESNET, z.s.p.o.
+ * Copyright (c) 2018 - 2026 Deutsche Telekom AG.
+ * Copyright (c) 2018 - 2026 CESNET, z.s.p.o.
  *
  * This source code is licensed under BSD 3-Clause License (the "License").
  * You may not use this file except in compliance with the License.
@@ -34,11 +34,12 @@
  * @param[in] error_app_tag Optional NETCONF error app tag.
  * @param[in] error_path Optional NETCONF error path.
  * @param[in] error_message NETCONF error message.
+ * @param[in] error_info_xml Optional NETCONF error-info element(s) as an XML string.
  * @return err_info, NULl on success.
  */
 static sr_error_info_t *
 _sr_session_set_netconf_error(sr_session_ctx_t *session, const char *error_type, const char *error_tag,
-        const char *error_app_tag, const char *error_path, const char *error_message)
+        const char *error_app_tag, const char *error_path, const char *error_message, const char *error_info_xml)
 {
     sr_error_info_t *err_info = NULL;
 
@@ -89,6 +90,12 @@ _sr_session_set_netconf_error(sr_session_ctx_t *session, const char *error_type,
     }
     sr_session_push_error_data(session, strlen(error_path) + 1, error_path);
 
+    /* error-info XML */
+    if (!error_info_xml) {
+        error_info_xml = "";
+    }
+    sr_session_push_error_data(session, strlen(error_info_xml) + 1, error_info_xml);
+
     return NULL;
 }
 
@@ -98,33 +105,39 @@ sr_session_set_netconf_error(sr_session_ctx_t *session, const char *error_type, 
 {
     sr_error_info_t *err_info = NULL;
     va_list vargs;
-    const char *arg;
-    uint32_t i;
+    const char *elem, *val;
+    uint32_t i, xml_len = 0, len;
+    char *xml = NULL;
     int rc = SR_ERR_OK;
 
-    /* set all parameters except error info */
-    err_info = _sr_session_set_netconf_error(session, error_type, error_tag, error_app_tag, error_path, error_message);
-    if (err_info) {
-        goto cleanup;
-    }
-
-    /* error-info count */
-    sr_session_push_error_data(session, sizeof error_info_count, &error_info_count);
-
-    /* error-info */
+    /* create XML string from error-info */
     va_start(vargs, error_info_count);
     for (i = 0; i < error_info_count; ++i) {
-        /* element */
-        arg = va_arg(vargs, const char *);
-        sr_session_push_error_data(session, strlen(arg) + 1, arg);
+        /* element, value */
+        elem = va_arg(vargs, const char *);
+        val = va_arg(vargs, const char *);
 
-        /* value */
-        arg = va_arg(vargs, const char *);
-        sr_session_push_error_data(session, strlen(arg) + 1, arg);
+        /* calculate new length */
+        len = xml_len + 1 + strlen(elem) + 1 + strlen(val) + 2 + strlen(elem) + 1;
+
+        /* make space */
+        xml = sr_realloc(xml, len + 1);
+        SR_CHECK_MEM_GOTO(!xml, err_info, cleanup);
+
+        /* add new element and value */
+        sprintf(xml + xml_len, "<%s>%s</%s>", elem, val, elem);
+        xml_len = len;
     }
     va_end(vargs);
 
+    /* set the parameters */
+    if ((err_info = _sr_session_set_netconf_error(session, error_type, error_tag, error_app_tag, error_path,
+            error_message, xml))) {
+        goto cleanup;
+    }
+
 cleanup:
+    free(xml);
     if (err_info) {
         /* do not modify session errors */
         rc = err_info->err[0].err_code;
@@ -139,25 +152,52 @@ sr_session_set_netconf_error2(sr_session_ctx_t *session, const char *error_type,
         const char **error_info_elems, const char **error_info_values)
 {
     sr_error_info_t *err_info = NULL;
-    uint32_t i;
+    uint32_t i, xml_len = 0, len;
+    char *xml = NULL;
     int rc = SR_ERR_OK;
 
-    /* set all parameters except error info */
-    err_info = _sr_session_set_netconf_error(session, error_type, error_tag, error_app_tag, error_path, error_message);
-    if (err_info) {
+    /* create XML string from error-info */
+    for (i = 0; i < error_info_count; ++i) {
+        /* calculate new length */
+        len = xml_len + 1 + strlen(error_info_elems[i]) + 1 + strlen(error_info_values[i]) + 2 +
+                strlen(error_info_elems[i]) + 1;
+
+        /* make space */
+        xml = sr_realloc(xml, len + 1);
+        SR_CHECK_MEM_GOTO(!xml, err_info, cleanup);
+
+        /* add new element and value */
+        sprintf(xml + xml_len, "<%s>%s</%s>", error_info_elems[i], error_info_values[i], error_info_elems[i]);
+        xml_len = len;
+    }
+
+    /* set the parameters */
+    if ((err_info = _sr_session_set_netconf_error(session, error_type, error_tag, error_app_tag, error_path,
+            error_message, xml))) {
         goto cleanup;
     }
 
-    /* error-info count */
-    sr_session_push_error_data(session, sizeof error_info_count, &error_info_count);
+cleanup:
+    free(xml);
+    if (err_info) {
+        /* do not modify session errors */
+        rc = err_info->err[0].err_code;
+        sr_errinfo_free(&err_info);
+    }
+    return rc;
+}
 
-    /* error-info */
-    for (i = 0; i < error_info_count; ++i) {
-        /* element */
-        sr_session_push_error_data(session, strlen(error_info_elems[i]) + 1, error_info_elems[i]);
+API int
+sr_session_set_netconf_error3(sr_session_ctx_t *session, const char *error_type, const char *error_tag,
+        const char *error_app_tag, const char *error_path, const char *error_message, const char *error_info_xml)
+{
+    sr_error_info_t *err_info = NULL;
+    int rc = SR_ERR_OK;
 
-        /* value */
-        sr_session_push_error_data(session, strlen(error_info_values[i]) + 1, error_info_values[i]);
+    /* set the parameters */
+    if ((err_info = _sr_session_set_netconf_error(session, error_type, error_tag, error_app_tag, error_path,
+            error_message, error_info_xml))) {
+        goto cleanup;
     }
 
 cleanup:
@@ -317,9 +357,7 @@ sr_err_get_netconf_error(const sr_error_info_err_t *err, const char **error_type
         const char ***error_info_elements, const char ***error_info_values, uint32_t *error_info_count)
 {
     sr_error_info_t *err_info = NULL;
-    uint32_t data_idx = 0, val, i;
-    const char *arg, *arg2;
-    const void *ptr;
+    const char *xml;
     int rc = SR_ERR_OK;
 
     if (!err || !err->error_format || strcmp(err->error_format, "NETCONF") || !error_type || !error_tag ||
@@ -330,13 +368,50 @@ sr_err_get_netconf_error(const sr_error_info_err_t *err, const char **error_type
         return SR_ERR_INVAL_ARG;
     }
 
+    *error_info_elements = NULL;
+    *error_info_values = NULL;
+    *error_info_count = 0;
+
+    /* get all the params and error-info as an XML string */
+    if ((rc = sr_err_get_netconf_error2(err, error_type, error_tag, error_app_tag, error_path, error_message, &xml))) {
+        return rc;
+    }
+
+    if (xml) {
+        sr_errinfo_new(&err_info, SR_ERR_UNSUPPORTED, "Unable to return <error-info> elements, "
+                "use sr_err_get_netconf_error2() instead.");
+        goto cleanup;
+    }
+
+cleanup:
+    if (err_info) {
+        /* do not modify session errors */
+        rc = err_info->err[0].err_code;
+        sr_errinfo_free(&err_info);
+    }
+    return rc;
+}
+
+API int
+sr_err_get_netconf_error2(const sr_error_info_err_t *err, const char **error_type, const char **error_tag,
+        const char **error_app_tag, const char **error_path, const char **error_message, const char **error_info_xml)
+{
+    sr_error_info_t *err_info = NULL;
+    uint32_t data_idx = 0;
+    int rc = SR_ERR_OK;
+
+    if (!err || !err->error_format || strcmp(err->error_format, "NETCONF") || !error_type || !error_tag ||
+            !error_app_tag || !error_path || !error_message || !error_info_xml) {
+        sr_errinfo_new(&err_info, SR_ERR_INVAL_ARG, "Invalid arguments for function \"%s\".", __func__);
+        sr_errinfo_free(&err_info);
+        return SR_ERR_INVAL_ARG;
+    }
+
     *error_tag = NULL;
     *error_app_tag = NULL;
     *error_path = NULL;
     *error_message = NULL;
-    *error_info_elements = NULL;
-    *error_info_values = NULL;
-    *error_info_count = 0;
+    *error_info_xml = NULL;
 
     /* error-message */
     *error_message = err->message;
@@ -371,35 +446,13 @@ sr_err_get_netconf_error(const sr_error_info_err_t *err, const char **error_type
         *error_path = NULL;
     }
 
-    /* error-info count */
-    if (sr_get_error_data(err, data_idx++, NULL, &ptr)) {
-        sr_errinfo_new(&err_info, SR_ERR_INVAL_ARG, "Missing NETCONF \"error-info\" count.");
+    /* error-info XMLcount */
+    if (sr_get_error_data(err, data_idx++, NULL, (const void **)error_info_xml)) {
+        sr_errinfo_new(&err_info, SR_ERR_INVAL_ARG, "Missing NETCONF \"error-info\" XML.");
         goto cleanup;
     }
-    memcpy(&val, ptr, sizeof val);
-
-    /* alloc */
-    *error_info_elements = sr_realloc(*error_info_elements, val * sizeof **error_info_elements);
-    *error_info_values = sr_realloc(*error_info_values, val * sizeof **error_info_values);
-    SR_CHECK_MEM_GOTO(!*error_info_elements || !*error_info_values, err_info, cleanup);
-    *error_info_count = val;
-
-    for (i = 0; i < val; ++i) {
-        /* error-info element */
-        if (sr_get_error_data(err, data_idx++, NULL, (const void **)&arg)) {
-            sr_errinfo_new(&err_info, SR_ERR_INVAL_ARG, "Missing NETCONF \"error-info\" element.");
-            goto cleanup;
-        }
-
-        /* error-info value */
-        if (sr_get_error_data(err, data_idx++, NULL, (const void **)&arg2)) {
-            sr_errinfo_new(&err_info, SR_ERR_INVAL_ARG, "Missing NETCONF \"error-info\" value.");
-            goto cleanup;
-        }
-
-        /* store new error info */
-        (*error_info_elements)[i] = arg;
-        (*error_info_values)[i] = arg2;
+    if (!(*error_info_xml)[0]) {
+        *error_info_xml = NULL;
     }
 
 cleanup:
@@ -407,9 +460,6 @@ cleanup:
         /* do not modify session errors */
         rc = err_info->err[0].err_code;
         sr_errinfo_free(&err_info);
-
-        free(*error_info_elements);
-        free(*error_info_values);
     }
     return rc;
 }

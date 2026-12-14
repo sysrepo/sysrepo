@@ -33,6 +33,7 @@
 #include "common.h"
 #include "sysrepo.h"
 #include "tests/tcommon.h"
+#include "utils/error_format.h"
 
 /**< loop count for tests where applicable */
 #define TEST_ITERATIONS 20
@@ -2299,6 +2300,8 @@ test_change_fail_priority_cb(sr_session_ctx_t *session, uint32_t sub_id, const c
         break;
     case 1:
         assert_int_equal(event, SR_EV_CHANGE);
+        assert_int_equal(SR_ERR_OK, sr_session_set_netconf_error3(session, "application", "operation-failed", NULL, NULL,
+                "something failed", "<what-failed xmlns=\"urn:custom-ns\">something</what-failed>"));
         ret = SR_ERR_OPERATION_FAILED;
         break;
     case 2:
@@ -2320,6 +2323,7 @@ apply_change_fail_priority_thread(void *arg)
     struct state *st = (struct state *)arg;
     sr_session_ctx_t *sess;
     const sr_error_info_t *err_info;
+    const char *err_type, *err_tag, *err_app_tag, *err_path, *err_msg, *err_info_xml;
     int ret;
 
     ret = sr_session_start(st->conn, SR_DS_RUNNING, &sess);
@@ -2336,13 +2340,20 @@ apply_change_fail_priority_thread(void *arg)
     ret = sr_apply_changes(sess, 0);
     assert_int_equal(ret, SR_ERR_OPERATION_FAILED);
 
-    /* check error */
+    /* check NETCONF error */
     ret = sr_session_get_error(sess, &err_info);
     assert_int_equal(ret, SR_ERR_OK);
     assert_int_equal(err_info->err_count, 1);
     assert_int_equal(err_info->err[0].err_code, SR_ERR_OPERATION_FAILED);
-    assert_string_equal(err_info->err[0].message, "Operation failed");
-    assert_null(err_info->err[0].error_format);
+    assert_string_equal(err_info->err[0].error_format, "NETCONF");
+    assert_int_equal(SR_ERR_OK, sr_err_get_netconf_error2(&err_info->err[0], &err_type, &err_tag, &err_app_tag,
+            &err_path, &err_msg, &err_info_xml));
+    assert_string_equal(err_type, "application");
+    assert_string_equal(err_tag, "operation-failed");
+    assert_null(err_app_tag);
+    assert_null(err_path);
+    assert_string_equal(err_msg, "something failed");
+    assert_string_equal(err_info_xml, "<what-failed xmlns=\"urn:custom-ns\">something</what-failed>");
 
     ret = sr_discard_changes(sess);
     assert_int_equal(ret, SR_ERR_OK);
