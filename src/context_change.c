@@ -1355,33 +1355,32 @@ sr_lycc_load_context(sr_conn_ctx_t *conn, sr_shm_t *shm, struct ly_ctx **ctx)
         goto cleanup;
     }
 
-    /* read the new shm size if not set */
+    /* read the shm size */
     if ((err_info = sr_file_get_size(shm->fd, &shm_file_size))) {
         goto cleanup;
     }
 
-    if (shm_file_size != shm->size) {
-        if (shm->addr) {
-            munmap(shm->addr, shm->size);
-            shm->addr = NULL;
-            shm->size = 0;
-        }
-
-        /* map the shared memory to the address the context was printed to */
-        shm->addr = mmap(addr, shm_file_size, PROT_READ, MAP_PRIVATE | MAP_FIXED_NOREPLACE, shm->fd, 0);
-        if (shm->addr == MAP_FAILED) {
-            sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context (%s).", strerror(errno));
-            shm->addr = NULL;
-            goto cleanup;
-        } else if (shm->addr != addr) {
-            /* kernels without MAP_FIXED_NOREPLACE support use the address only as a hint */
-            sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", addr);
-            munmap(shm->addr, shm_file_size);
-            shm->addr = NULL;
-            goto cleanup;
-        }
-        shm->size = shm_file_size;
+    /* unmap the previous context, the file is replaced on every change */
+    if (shm->addr) {
+        munmap(shm->addr, shm->size);
+        shm->addr = NULL;
+        shm->size = 0;
     }
+
+    /* map the shared memory to the address the context was printed to */
+    shm->addr = mmap(addr, shm_file_size, PROT_READ, MAP_PRIVATE | MAP_FIXED_NOREPLACE, shm->fd, 0);
+    if (shm->addr == MAP_FAILED) {
+        sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context (%s).", strerror(errno));
+        shm->addr = NULL;
+        goto cleanup;
+    } else if (shm->addr != addr) {
+        /* kernels without MAP_FIXED_NOREPLACE support use the address only as a hint */
+        sr_errinfo_new(&err_info, SR_ERR_SYS, "Failed to map the printed context to address %p.", addr);
+        munmap(shm->addr, shm_file_size);
+        shm->addr = NULL;
+        goto cleanup;
+    }
+    shm->size = shm_file_size;
 
     /* get the printed context */
     if ((err_info = sr_ly_ctx_new_printed(shm->addr, ctx))) {
