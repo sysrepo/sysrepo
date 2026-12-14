@@ -272,7 +272,7 @@ jobs:
 
   build-linux-32bit:
     name: Release, Linux 32-bit, gcc
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: git-branch
     steps:
       - uses: actions/checkout@main
