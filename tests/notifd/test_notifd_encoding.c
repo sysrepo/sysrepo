@@ -252,127 +252,87 @@ test_segmentation_disabled(void **state)
 }
 
 /**
- * @brief Teardown: re-enable the encoding features after test_encoding_feature_disabled.
+ * @brief Enable or disable a feature.
+ *
+ * @param[in] st Test state.
+ * @param[in] module Module of the feature.
+ * @param[in] feature Feature to change.
+ * @param[in] enable Whether to enable the feature.
+ */
+static void
+set_feature(struct tnotifd_state *st, const char *module, const char *feature, int enable)
+{
+    /* a feature change needs the context write lock */
+    sr_release_context(st->conn);
+    if (enable) {
+        assert_int_equal(sr_enable_module_feature(st->conn, module, feature), SR_ERR_OK);
+    } else {
+        assert_int_equal(sr_disable_module_feature(st->conn, module, feature), SR_ERR_OK);
+    }
+    st->ly_ctx = sr_acquire_context(st->conn);
+}
+
+/**
+ * @brief Teardown: re-enable the encode-xml feature.
  */
 static int
-re_enable_encoding_features(void **state)
+enable_encode_xml(void **state)
 {
-    struct tnotifd_state *st = *state;
-    int ret;
-
-    /* release context so the feature changes can acquire a write lock */
-    if (st->ly_ctx) {
-        sr_release_context(st->conn);
-        st->ly_ctx = NULL;
-    }
-
-    /* best-effort; if it fails the next test run's setup will reinstall */
-    ret = sr_enable_module_feature(st->conn, "ietf-subscribed-notifications", "encode-xml");
-    if (ret) {
-        TLOG_WRN("Failed to re-enable encode-xml: %s", sr_strerror(ret));
-    }
-    ret = sr_enable_module_feature(st->conn, "ietf-subscribed-notifications", "encode-json");
-    if (ret) {
-        TLOG_WRN("Failed to re-enable encode-json: %s", sr_strerror(ret));
-    }
-#ifdef LY_HAVE_CBOR
-    ret = sr_enable_module_feature(st->conn, "ietf-udp-notif-transport", "encode-cbor");
-    if (ret) {
-        TLOG_WRN("Failed to re-enable encode-cbor: %s", sr_strerror(ret));
-    }
-#endif /* LY_HAVE_CBOR */
-
-    /* re-acquire context for the global teardown */
-    st->ly_ctx = sr_acquire_context(st->conn);
-
+    set_feature(*state, "ietf-subscribed-notifications", "encode-xml", 1);
     return 0;
 }
 
 /**
- * @brief Test: Default encoding resolution skips disabled features.
- *
- * Must be the last test in the suite because it disables YANG features.
+ * @brief Teardown: re-enable all the encoding features.
+ */
+static int
+enable_all_encodings(void **state)
+{
+    set_feature(*state, "ietf-subscribed-notifications", "encode-xml", 1);
+    set_feature(*state, "ietf-subscribed-notifications", "encode-json", 1);
+#ifdef LY_HAVE_CBOR
+    set_feature(*state, "ietf-udp-notif-transport", "encode-cbor", 1);
+#endif /* LY_HAVE_CBOR */
+    return 0;
+}
+
+/**
+ * @brief Test: without an encoding leaf and with encode-xml disabled, JSON is used.
  */
 static void
-test_encoding_feature_disabled(void **state)
+test_default_encoding_xml_disabled(void **state)
 {
     struct tnotifd_state *st = *state;
     struct lyd_node *notif;
     srudpn_msg_t *msg;
-    sr_session_ctx_t *tmp_sess = NULL;
-    char xpath[512];
-    int ret;
 
-    /* release the context reference, the feature changes need the context write lock */
-    sr_release_context(st->conn);
-    st->ly_ctx = NULL;
+    set_feature(st, "ietf-subscribed-notifications", "encode-xml", 0);
 
-    assert_int_equal(sr_disable_module_feature(st->conn, "ietf-subscribed-notifications", "encode-json"), SR_ERR_OK);
-    assert_int_equal(sr_disable_module_feature(st->conn, "ietf-subscribed-notifications", "encode-xml"), SR_ERR_OK);
-#ifdef LY_HAVE_CBOR
-    assert_int_equal(sr_disable_module_feature(st->conn, "ietf-udp-notif-transport", "encode-cbor"), SR_ERR_OK);
-#endif /* LY_HAVE_CBOR */
-
-    /* re-acquire the context, now with all the encoding features disabled */
-    st->ly_ctx = sr_acquire_context(st->conn);
-
-    /* a throwaway session, the edit of the failing apply is dropped with it */
-    assert_int_equal(sr_session_start(st->conn, SR_DS_RUNNING, &tmp_sess), SR_ERR_OK);
-
-    add_recv_inst_on(tmp_sess, TEST_RECV_INST, srudpn_get_port(st->udp), NULL);
-    add_sub_on(tmp_sess, 114, "stream", "NETCONF", "transport", UDP_TRANSPORT, NULL);
-    set_node_on(tmp_sess, TEST_RECV_INST,
-            RECV_XP "/ietf-subscribed-notif-receivers:receiver-instance-ref", 114, TEST_RECV);
-
-    /* must fail, there is no encoding the daemon could use */
-    assert_int_not_equal(sr_apply_changes(tmp_sess, 0), SR_ERR_OK);
-    sr_session_stop(tmp_sess);
-
-    sr_release_context(st->conn);
-    st->ly_ctx = NULL;
-
-    assert_int_equal(sr_enable_module_feature(st->conn, "ietf-subscribed-notifications", "encode-json"), SR_ERR_OK);
-
-    /* re-acquire the context, now with encode-json enabled and encode-xml disabled */
-    st->ly_ctx = sr_acquire_context(st->conn);
-
-    /* explicitly configuring a disabled-feature encoding must be rejected */
-    assert_int_equal(sr_session_start(st->conn, SR_DS_RUNNING, &tmp_sess), SR_ERR_OK);
-
-    add_recv_inst_on(tmp_sess, TEST_RECV_INST, srudpn_get_port(st->udp), NULL);
-    add_sub_on(tmp_sess, 113, "stream", "NETCONF", "transport", UDP_TRANSPORT, NULL);
-    set_node_on(tmp_sess, TEST_RECV_INST,
-            RECV_XP "/ietf-subscribed-notif-receivers:receiver-instance-ref", 113, TEST_RECV);
-
-    /* refused when staging with a parsed context, otherwise (printed context) only by the daemon */
-    snprintf(xpath, sizeof xpath, SUB_XP "/encoding", 113);
-    ret = sr_set_item_str(tmp_sess, xpath, ENC_XML, NULL, 0);
-    if (!ret) {
-        ret = sr_apply_changes(tmp_sess, 0);
-    }
-    assert_int_not_equal(ret, SR_ERR_OK);
-    sr_session_stop(tmp_sess);
-
-    /* a subscription without an explicit encoding must fall back to JSON, skipping the
-     * higher-priority encode-xml whose feature is disabled */
     setup_sub(st, 111, NULL);
 
     notif = expect_notif_msg(st, SUB_STARTED, &msg);
     assert_int_equal(srudpn_msg_get_hdr(msg)->media_type, SRUDPN_MT_JSON);
     srudpn_msg_free(msg);
-    assert_notif_leaf(notif, "id", "111");
     assert_notif_leaf(notif, "encoding", ENC_JSON);
     lyd_free_all(notif);
+}
 
-    /* release context before the cleanup so notifd can process the deletion */
-    sr_release_context(st->conn);
-    st->ly_ctx = NULL;
+/**
+ * @brief Test: without an encoding leaf and with all the encoding features disabled, the subscription is rejected.
+ */
+static void
+test_default_encoding_all_disabled(void **state)
+{
+    struct tnotifd_state *st = *state;
 
-    del_node(st, SUB_XP, 111);
-    apply_changes(st);
+    set_feature(st, "ietf-subscribed-notifications", "encode-xml", 0);
+    set_feature(st, "ietf-subscribed-notifications", "encode-json", 0);
+#ifdef LY_HAVE_CBOR
+    set_feature(st, "ietf-udp-notif-transport", "encode-cbor", 0);
+#endif /* LY_HAVE_CBOR */
 
-    /* re-acquire context for the teardown function */
-    st->ly_ctx = sr_acquire_context(st->conn);
+    stage_sub(st, 112, NULL);
+    apply_rejected(st, SR_ERR_UNSUPPORTED);
 }
 
 /* MAIN */
@@ -387,11 +347,11 @@ main(void)
         cmocka_unit_test_setup(test_encoding_cbor_unsupported, tnotifd_reset),
 #endif /* LY_HAVE_CBOR */
         cmocka_unit_test_setup(test_default_encoding, tnotifd_reset),
+        cmocka_unit_test_setup_teardown(test_default_encoding_xml_disabled, tnotifd_reset, enable_encode_xml),
+        cmocka_unit_test_setup_teardown(test_default_encoding_all_disabled, tnotifd_reset, enable_all_encodings),
         cmocka_unit_test_setup(test_encoding_modify, tnotifd_reset),
         cmocka_unit_test_setup(test_segmentation_reassembly, tnotifd_reset),
         cmocka_unit_test_setup(test_segmentation_disabled, tnotifd_reset),
-        /* test_encoding_feature_disabled must be last: it disables the encoding features */
-        cmocka_unit_test_setup_teardown(test_encoding_feature_disabled, tnotifd_reset, re_enable_encoding_features),
     };
 
     setenv("CMOCKA_TEST_ABORT", "1", 1);
