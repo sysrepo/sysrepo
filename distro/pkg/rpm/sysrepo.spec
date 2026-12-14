@@ -15,11 +15,8 @@ Provides: group(sysrepo)
 
 BuildRequires:  cmake
 BuildRequires:  gcc
-BuildRequires:  gcc-c++
 BuildRequires:  make
-BuildRequires:  pkgconfig(libyang) >= 5.0.0
-# for tests
-BuildRequires:  pkgconfig(cmocka)
+BuildRequires:  cmake(LibYANG) >= 5.13.19
 # for sysrepo-plugind systemd support
 BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  systemd-rpm-macros
@@ -28,7 +25,7 @@ BuildRequires:  systemd-rpm-macros
 %package devel
 Summary:   Development files for sysrepo
 Requires:  %{name}%{?_isa} = %{version}-%{release}
-Requires:  pkgconfig
+Requires:  cmake(LibYANG) >= 5.13.19
 
 %package plugind
 Summary:   sysrepo plugin daemon
@@ -76,7 +73,7 @@ Executable tools for sysrepo:
 %autosetup -p1
 
 %build
-%cmake -DCMAKE_BUILD_TYPE=RELWITHDEBINFO -DSYSREPO_UMASK=007 -DSYSREPO_GROUP=sysrepo -DNACM_SRMON_DATA_PERM=660 -DREPO_SHM_SETUP=OFF -DNOTIFD_SETUP=OFF
+%cmake -DCMAKE_BUILD_TYPE=RELWITHDEBINFO -DENABLE_TESTS=OFF -DSYSREPO_UMASK=007 -DSYSREPO_GROUP=sysrepo -DNACM_SRMON_DATA_PERM=660 -DREPO_SHM_SETUP=OFF -DNOTIFD_SETUP=OFF
 %cmake_build
 
 %install

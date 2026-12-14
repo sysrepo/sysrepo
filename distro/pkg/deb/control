@@ -5,11 +5,10 @@ Maintainer: CESNET <mvasko@cesnet.cz>
 Priority: optional
 Standards-Version: 4.5.0
 Build-Depends: cmake,
-               debhelper (>= 10),
+               debhelper-compat (= 12),
                libyang-dev,
                libsystemd-dev,
                systemd-dev,
-               libcmocka-dev <!nocheck>,
                pkg-config
 Vcs-Browser: https://github.com/sysrepo/sysrepo/tree/master
 Vcs-Git: https://github.com/sysrepo/sysrepo.git
