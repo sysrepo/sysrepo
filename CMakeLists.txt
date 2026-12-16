@@ -610,7 +610,6 @@ endif()
 
 # libyang, check version
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
-message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
 target_link_libraries(sysrepo PUBLIC LibYANG::yang)
 list(APPEND PKG_DEPS LibYANG ${LIBYANG_DEP_SOVERSION})
 string(APPEND PC_REQUIRES " libyang")
