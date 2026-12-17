@@ -1226,70 +1226,55 @@ sr_shmsub_change_notify_diff_has_changes(struct sr_mod_info_mod_s *mod, const st
 }
 
 /**
- * @brief Get the module diff or full dif in LYB.
+ * @brief Get the module or full notify diff in LYB.
  *
- * @param[in] diff Full diff.
- * @param[in] ly_mod Module of the subscription.
+ * @param[in] mod_info Mod info to use.
+ * @param[in] mod Mod to use.
  * @param[in] sub_opts Subscription options.
- * @param[in,out] reuse_diff Whether diff is reusable, if requested.
- * @param[in,out] full_diff_lyb Printed full diff so that it can be reused.
- * @param[in,out] full_diff_lyb_len Length of @p full_diff_lyb.
  * @param[out] diff_lyb Printed diff to use.
  * @param[out] diff_lyb_len Length of @p diff_lyb.
- * @param[out] free_diff Whether @p diff_lyb should be freed or not.
  * @return err_info, NULL on success.
  */
 static sr_error_info_t *
-sr_shmsub_change_notify_get_diff(struct lyd_node *diff, const struct lys_module *ly_mod, int sub_opts, uint32_t *reuse_diff,
-        char **full_diff_lyb, uint32_t *full_diff_lyb_len, char **diff_lyb, uint32_t *diff_lyb_len, int *free_diff)
+sr_shmsub_change_notify_get_notify_diff(struct sr_mod_info_s *mod_info, struct sr_mod_info_mod_s *mod, int sub_opts,
+        const char **diff_lyb, uint32_t *diff_lyb_len)
 {
     sr_error_info_t *err_info = NULL;
     struct lyd_node *mod_diff;
-    int single_module = !(sub_opts & SR_SUBSCR_CHANGE_ALL_MODULES);
 
-    /* free previous diff */
-    if (*free_diff) {
-        free(*diff_lyb);
-    }
-
-    /* clear any stale values */
-    *diff_lyb = NULL;
-    *diff_lyb_len = 0;
-
-    if (reuse_diff && *reuse_diff && single_module) {
-        /* nothing left to do, will reuse previous diff */
-        goto cleanup;
-    }
-
-    if (single_module) {
-        /* separate the diff of this module */
-        mod_diff = sr_module_data_unlink(&diff, ly_mod, 0);
-        assert(mod_diff);
-
-        /* print it */
-        if ((err_info = sr_lyd_print_data(mod_diff, LYD_LYB, 0, -1, diff_lyb, diff_lyb_len))) {
-            goto cleanup;
+    if (sub_opts & SR_SUBSCR_CHANGE_ALL_MODULES) {
+        /* print the full diff, if not cached */
+        if (!mod_info->notify_diff_lyb) {
+            if ((err_info = sr_lyd_print_data(mod_info->notify_diff, LYD_LYB, 0, -1, &mod_info->notify_diff_lyb,
+                    &mod_info->notify_diff_lyb_len))) {
+                goto cleanup;
+            }
         }
-        *free_diff = 1;
 
-        /* relink to the diff */
-        if ((err_info = sr_lyd_insert_sibling(diff, mod_diff, &diff))) {
-            goto cleanup;
-        }
+        *diff_lyb = mod_info->notify_diff_lyb;
+        *diff_lyb_len = mod_info->notify_diff_lyb_len;
     } else {
-        /* print the full diff if not before */
-        if (!*full_diff_lyb && (err_info = sr_lyd_print_data(diff, LYD_LYB, 0, -1, full_diff_lyb, full_diff_lyb_len))) {
-            goto cleanup;
+        /* print the module diff, if not cached */
+        if (!mod->diff_lyb) {
+            /* separate the diff of this module */
+            mod_diff = sr_module_data_unlink(&mod_info->notify_diff, mod->ly_mod, 0);
+            assert(mod_diff);
+
+            /* print it */
+            if ((err_info = sr_lyd_print_data(mod_diff, LYD_LYB, 0, -1, &mod->diff_lyb, &mod->diff_lyb_len))) {
+                goto cleanup;
+            }
+
+            /* relink to the diff */
+            if ((err_info = sr_lyd_insert_sibling(mod_info->notify_diff, mod_diff, &mod_info->notify_diff))) {
+                goto cleanup;
+            }
         }
 
-        *diff_lyb = *full_diff_lyb;
-        *diff_lyb_len = *full_diff_lyb_len;
-        *free_diff = 0;
+        *diff_lyb = mod->diff_lyb;
+        *diff_lyb_len = mod->diff_lyb_len;
     }
 
-    if (reuse_diff) {
-        *reuse_diff = single_module;
-    }
 cleanup:
     return err_info;
 }
@@ -1302,12 +1287,12 @@ sr_shmsub_change_notify_update(struct sr_mod_info_s *mod_info, uint32_t orig_sid
     sr_sub_shm_t *sub_shm;
     struct sr_mod_info_mod_s *mod = NULL;
     struct lyd_node *edit;
-    uint32_t cur_priority, subscriber_count, diff_lyb_len, full_diff_lyb_len, *aux = NULL;
-    char *full_diff_lyb = NULL, *diff_lyb = NULL;
+    uint32_t cur_priority, subscriber_count, diff_lyb_len, *aux = NULL;
+    const char *diff_lyb = NULL;
     struct ly_ctx *ly_ctx;
     sr_shm_t shm_sub = SR_SHM_INITIALIZER, shm_data_sub = SR_SHM_INITIALIZER;
     sr_cid_t cid;
-    int opts, lock_lost, free_diff = 0;
+    int opts, lock_lost;
 
     assert(mod_info->notify_diff);
 
@@ -1359,8 +1344,7 @@ sr_shmsub_change_notify_update(struct sr_mod_info_s *mod_info, uint32_t orig_sid
             assert(subscriber_count == 1);
 
             /* prepare the diff to write into subscription SHM */
-            if ((err_info = sr_shmsub_change_notify_get_diff(mod_info->notify_diff, mod->ly_mod, opts, NULL,
-                    &full_diff_lyb, &full_diff_lyb_len, &diff_lyb, &diff_lyb_len, &free_diff))) {
+            if ((err_info = sr_shmsub_change_notify_get_notify_diff(mod_info, mod, opts, &diff_lyb, &diff_lyb_len))) {
                 goto cleanup_wrunlock;
             }
 
@@ -1455,10 +1439,6 @@ cleanup_wrunlock:
 
 cleanup:
     free(aux);
-    free(full_diff_lyb);
-    if (free_diff) {
-        free(diff_lyb);
-    }
     sr_shm_clear(&shm_sub);
     sr_shm_clear(&shm_data_sub);
     if (err_info || *cb_err_info) {
@@ -1579,11 +1559,11 @@ sr_shmsub_change_notify_change(struct sr_mod_info_s *mod_info, uint32_t orig_sid
         const void *orig_data, uint32_t timeout_ms, sr_error_info_t **cb_err_info)
 {
     sr_error_info_t *err_info = NULL;
-    uint32_t notify_count = 0, max_priority, cur_mpriority, full_diff_lyb_len, diff_lyb_len, *aux = NULL, i, subscriber_count;
+    uint32_t notify_count = 0, max_priority, cur_mpriority, diff_lyb_len, *aux = NULL, i, subscriber_count;
     struct sr_shmsub_many_info_change_s *notify_subs = NULL, *nsub;
     struct sr_mod_info_mod_s *mod = NULL;
-    char *full_diff_lyb = NULL, *diff_lyb = NULL;
-    int opts, pending_events, free_diff = 0;
+    const char *diff_lyb = NULL;
+    int opts, pending_events;
     sr_cid_t cid;
 
     cid = mod_info->conn->cid;
@@ -1654,8 +1634,7 @@ sr_shmsub_change_notify_change(struct sr_mod_info_s *mod_info, uint32_t orig_sid
             nsub->sub_shm = (sr_sub_shm_t *)nsub->shm_sub.addr;
 
             /* prepare the diff to write into subscription SHM */
-            if ((err_info = sr_shmsub_change_notify_get_diff(mod_info->notify_diff, nsub->mod->ly_mod, opts,
-                    &nsub->mod->reuse_diff, &full_diff_lyb, &full_diff_lyb_len, &diff_lyb, &diff_lyb_len, &free_diff))) {
+            if ((err_info = sr_shmsub_change_notify_get_notify_diff(mod_info, nsub->mod, opts, &diff_lyb, &diff_lyb_len))) {
                 goto cleanup;
             }
 
@@ -1767,10 +1746,6 @@ cleanup:
     }
 
     free(aux);
-    free(full_diff_lyb);
-    if (free_diff) {
-        free(diff_lyb);
-    }
     free(notify_subs);
     return err_info;
 }
@@ -1781,10 +1756,11 @@ sr_shmsub_change_notify_change_done(struct sr_mod_info_s *mod_info, uint32_t ori
 {
     sr_error_info_t *err_info = NULL;
     struct sr_mod_info_mod_s *mod = NULL;
-    uint32_t notify_count = 0, max_priority, cur_mpriority, full_diff_lyb_len, diff_lyb_len, *aux = NULL, i, subscriber_count;
+    uint32_t notify_count = 0, max_priority, cur_mpriority, diff_lyb_len, *aux = NULL, i, subscriber_count;
     struct sr_shmsub_many_info_change_s *notify_subs = NULL, *nsub;
-    char *full_diff_lyb = NULL, *diff_lyb = NULL, *msg;
-    int opts, pending_events, free_diff = 0;
+    const char *diff_lyb = NULL;
+    char *msg;
+    int opts, pending_events;
     sr_cid_t cid;
 
     cid = mod_info->conn->cid;
@@ -1849,8 +1825,7 @@ sr_shmsub_change_notify_change_done(struct sr_mod_info_s *mod_info, uint32_t ori
             nsub->sub_shm = (sr_sub_shm_t *)nsub->shm_sub.addr;
 
             /* prepare the diff to write into subscription SHM */
-            if ((err_info = sr_shmsub_change_notify_get_diff(mod_info->notify_diff, nsub->mod->ly_mod, opts,
-                    &nsub->mod->reuse_diff, &full_diff_lyb, &full_diff_lyb_len, &diff_lyb, &diff_lyb_len, &free_diff))) {
+            if ((err_info = sr_shmsub_change_notify_get_notify_diff(mod_info, nsub->mod, opts, &diff_lyb, &diff_lyb_len))) {
                 goto cleanup;
             }
 
@@ -1965,11 +1940,66 @@ cleanup:
     }
 
     free(aux);
-    free(full_diff_lyb);
-    if (free_diff) {
-        free(diff_lyb);
-    }
     free(notify_subs);
+    return err_info;
+}
+
+/**
+ * @brief Get the module or full abort diff in LYB.
+ *
+ * @param[in] diff Full abort diff.
+ * @param[in] ly_mod Module of the subscription.
+ * @param[in] sub_opts Subscription options.
+ * @param[in,out] full_diff_lyb Printed full diff so that it can be reused.
+ * @param[in,out] full_diff_lyb_len Length of @p full_diff_lyb.
+ * @param[out] diff_lyb Printed diff to use.
+ * @param[out] diff_lyb_len Length of @p diff_lyb.
+ * @param[out] free_diff Whether @p diff_lyb should be freed or not.
+ * @return err_info, NULL on success.
+ */
+static sr_error_info_t *
+sr_shmsub_change_notify_get_abort_diff(struct lyd_node *diff, const struct lys_module *ly_mod, int sub_opts,
+        char **full_diff_lyb, uint32_t *full_diff_lyb_len, char **diff_lyb, uint32_t *diff_lyb_len, int *free_diff)
+{
+    sr_error_info_t *err_info = NULL;
+    struct lyd_node *mod_diff;
+
+    /* free previous diff */
+    if (*free_diff) {
+        free(*diff_lyb);
+    }
+
+    /* clear any stale values */
+    *diff_lyb = NULL;
+    *diff_lyb_len = 0;
+
+    if (sub_opts & SR_SUBSCR_CHANGE_ALL_MODULES) {
+        /* print the full diff if not before */
+        if (!*full_diff_lyb && (err_info = sr_lyd_print_data(diff, LYD_LYB, 0, -1, full_diff_lyb, full_diff_lyb_len))) {
+            goto cleanup;
+        }
+
+        *diff_lyb = *full_diff_lyb;
+        *diff_lyb_len = *full_diff_lyb_len;
+        *free_diff = 0;
+    } else {
+        /* separate the diff of this module */
+        mod_diff = sr_module_data_unlink(&diff, ly_mod, 0);
+        assert(mod_diff);
+
+        /* print it */
+        if ((err_info = sr_lyd_print_data(mod_diff, LYD_LYB, 0, -1, diff_lyb, diff_lyb_len))) {
+            goto cleanup;
+        }
+        *free_diff = 1;
+
+        /* relink to the diff */
+        if ((err_info = sr_lyd_insert_sibling(diff, mod_diff, &diff))) {
+            goto cleanup;
+        }
+    }
+
+cleanup:
     return err_info;
 }
 
@@ -2062,9 +2092,6 @@ sr_shmsub_change_notify_change_abort(struct sr_mod_info_s *mod_info, uint32_t or
         /* SUB WRITE UNLOCK */
         sr_rwunlock(&nsub->sub_shm->lock, 0, SR_LOCK_WRITE, cid, __func__);
         nsub->lock = SR_LOCK_NONE;
-
-        /* ABORT events cannot reuse diff from CHANGE/DONE events */
-        nsub->mod->reuse_diff = 0;
     }
 
     /* assign consolidated module priorities */
@@ -2113,8 +2140,8 @@ sr_shmsub_change_notify_change_abort(struct sr_mod_info_s *mod_info, uint32_t or
             sub_shm = (sr_sub_shm_t *)nsub->shm_sub.addr;
 
             /* prepare the diff to write into subscription SHM */
-            if ((err_info = sr_shmsub_change_notify_get_diff(abort_diff, nsub->mod->ly_mod, opts, &nsub->mod->reuse_diff,
-                    &full_diff_lyb, &full_diff_lyb_len, &diff_lyb, &diff_lyb_len, &free_diff))) {
+            if ((err_info = sr_shmsub_change_notify_get_abort_diff(abort_diff, nsub->mod->ly_mod, opts, &full_diff_lyb,
+                    &full_diff_lyb_len, &diff_lyb, &diff_lyb_len, &free_diff))) {
                 goto cleanup;
             }
 
@@ -2598,7 +2625,6 @@ sr_shmsub_rpc_internal_call_callback(sr_conn_ctx_t *conn, const struct lyd_node 
         mod_info.data = NULL;
         for (i = 0; i < mod_info.mod_count; ++i) {
             mod_info.mods[i].state = MOD_INFO_NEW;
-            mod_info.mods[i].reuse_diff = 0;
         }
 
         /* add modules with dependencies into mod_info */
@@ -4199,9 +4225,7 @@ finish_iter:
             }
             sr_errinfo_free(&cb_err_info);
 
-            lyd_free_siblings(mod_info.notify_diff);
-            mod_info.notify_diff = NULL;
-            mod_info.ds_diff = NULL;
+            sr_modinfo_erase_diff(&mod_info);
         }
     }
 

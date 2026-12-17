@@ -4,8 +4,8 @@
  * @brief header for modinfo routines
  *
  * @copyright
- * Copyright (c) 2018 - 2025 Deutsche Telekom AG.
- * Copyright (c) 2018 - 2025 CESNET, z.s.p.o.
+ * Copyright (c) 2018 - 2026 Deutsche Telekom AG.
+ * Copyright (c) 2018 - 2026 CESNET, z.s.p.o.
  *
  * This source code is licensed under BSD 3-Clause License (the "License").
  * You may not use this file except in compliance with the License.
@@ -50,6 +50,8 @@ struct sr_mod_info_s {
     int data_cached;            /**< Whether the data are actually cached. */
     sr_conn_ctx_t *conn;        /**< Associated connection. */
     uint32_t operation_id;      /**< ID of the current operation for all the callbacks. */
+    char *notify_diff_lyb;      /**< Cached notify_diff in LYB. */
+    uint32_t notify_diff_lyb_len;   /**< Length of the cached LYB notify_diff. */
 
     struct sr_mod_info_mod_s {
         sr_mod_t *shm_mod;      /**< Module SHM structure. */
@@ -63,7 +65,8 @@ struct sr_mod_info_s {
         uint32_t xpath_count;   /**< Count of XPaths. */
         uint32_t state;         /**< Module state (flags). */
         uint32_t request_id;    /**< Request ID of the published event. */
-        uint32_t reuse_diff;    /**< Whether a reusable diff has been written into the shm for this request_id. */
+        char *diff_lyb;         /**< Cached diff for this module in LYB. */
+        uint32_t diff_lyb_len;  /**< Length of the cached module LYB diff. */
     } *mods;                    /**< Relevant modules. */
     uint32_t mod_count;         /**< Modules count. */
 };
@@ -425,6 +428,13 @@ sr_error_info_t *sr_modinfo_candidate_reset(struct sr_mod_info_s *mod_info);
  * @return Whether there are any changed modules or not.
  */
 int sr_modinfo_is_changed(struct sr_mod_info_s *mod_info);
+
+/**
+ * @brief Erase diff in mod info.
+ *
+ * @param[in] mod_info Mod info to use.
+ */
+void sr_modinfo_erase_diff(struct sr_mod_info_s *mod_info);
 
 /**
  * @brief Erase mod info.

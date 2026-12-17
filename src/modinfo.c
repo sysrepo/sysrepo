@@ -4,8 +4,8 @@
  * @brief routines for working with modinfo structure
  *
  * @copyright
- * Copyright (c) 2018 - 2025 Deutsche Telekom AG.
- * Copyright (c) 2018 - 2025 CESNET, z.s.p.o.
+ * Copyright (c) 2018 - 2026 Deutsche Telekom AG.
+ * Copyright (c) 2018 - 2026 CESNET, z.s.p.o.
  *
  * This source code is licensed under BSD 3-Clause License (the "License").
  * You may not use this file except in compliance with the License.
@@ -3655,7 +3655,7 @@ sr_modinfo_change_notify_update(struct sr_mod_info_s *mod_info, sr_session_ctx_t
     struct lyd_node *update_edit = NULL, *old_diff = NULL, *new_diff = NULL;
     char *orig_name = NULL;
     void *orig_data = NULL;
-    uint32_t mi_opts, err_count, sid = 0;
+    uint32_t i, mi_opts, err_count, sid = 0;
 
     assert(mod_info->notify_diff);
     assert(*change_sub_lock == SR_LOCK_READ);
@@ -3766,6 +3766,16 @@ sr_modinfo_change_notify_update(struct sr_mod_info_s *mod_info, sr_session_ctx_t
             goto cleanup;
         }
         mod_info->ds_diff = mod_info->notify_diff;
+
+        /* free the cached LYB diffs */
+        free(mod_info->notify_diff_lyb);
+        mod_info->notify_diff_lyb = NULL;
+        mod_info->notify_diff_lyb_len = 0;
+        for (i = 0; i < mod_info->mod_count; ++i) {
+            free(mod_info->mods[i].diff_lyb);
+            mod_info->mods[i].diff_lyb = NULL;
+            mod_info->mods[i].diff_lyb_len = 0;
+        }
     }
 
 cleanup:
@@ -4192,6 +4202,29 @@ sr_modinfo_is_changed(struct sr_mod_info_s *mod_info)
 }
 
 void
+sr_modinfo_erase_diff(struct sr_mod_info_s *mod_info)
+{
+    uint32_t i;
+
+    lyd_free_siblings(mod_info->notify_diff);
+    if (mod_info->notify_diff != mod_info->ds_diff) {
+        lyd_free_siblings(mod_info->ds_diff);
+    }
+    mod_info->notify_diff = NULL;
+    mod_info->ds_diff = NULL;
+
+    free(mod_info->notify_diff_lyb);
+    mod_info->notify_diff_lyb = NULL;
+    mod_info->notify_diff_lyb_len = 0;
+
+    for (i = 0; i < mod_info->mod_count; ++i) {
+        free(mod_info->mods[i].diff_lyb);
+        mod_info->mods[i].diff_lyb = NULL;
+        mod_info->mods[i].diff_lyb_len = 0;
+    }
+}
+
+void
 sr_modinfo_erase(struct sr_mod_info_s *mod_info)
 {
     struct sr_mod_info_mod_s *mod;
@@ -4209,6 +4242,7 @@ sr_modinfo_erase(struct sr_mod_info_s *mod_info)
     } else {
         lyd_free_siblings(mod_info->data);
     }
+    free(mod_info->notify_diff_lyb);
 
     for (i = 0; i < mod_info->mod_count; ++i) {
         mod = &mod_info->mods[i];
@@ -4220,6 +4254,7 @@ sr_modinfo_erase(struct sr_mod_info_s *mod_info)
             }
         }
         free(mod->xpaths);
+        free(mod->diff_lyb);
     }
 
     free(mod_info->mods);
