@@ -180,6 +180,11 @@ test_subscription_modified(void **state)
 
     setup_sub(st, 3, "stream-xpath-filter", "/ietf-netconf-notifications:*", NULL);
 
+    /* receive subscription-started first so that the receiver is active before the filter is
+     * modified; otherwise a modification racing the initial start can end up without the
+     * subscription-modified notification (the receiver is not yet ACTIVE when it is sent) */
+    skip_notif(st, SUB_STARTED);
+
     /* modify the filter */
     set_node(st, "/ietf-netconf-notifications:netconf-config-change", SUB_XP "/stream-xpath-filter", 3);
     apply_changes(st);
