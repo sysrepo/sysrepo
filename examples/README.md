@@ -18,6 +18,15 @@ sr_set_item_example /examples:cont/l value
 ```
 This will set */examples:cont/l* to *value*. You should see information about this in the first terminal.
 
+___
+
+```
+head -c 32 /dev/urandom > key
+application_encrypt_example key
+```
+This will encrypt every new value of */examples:cont/l* before it is stored in *<running>* and decrypt it after reading.
+Set the value using `sr_set_item_example` from another terminal. The example is built only if OpenSSL is found.
+
 ### Operational State Data
 
 ```
