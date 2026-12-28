@@ -15,6 +15,16 @@ foreach(app_name IN LISTS examples)
     target_link_libraries(${app_name} sysrepo)
 endforeach(app_name)
 
+# example using a cipher, OpenSSL is not needed for anything else
+find_package(OpenSSL)
+if(OPENSSL_FOUND)
+    add_executable(application_encrypt_example application_encrypt_example.c)
+    target_link_libraries(application_encrypt_example sysrepo ${OPENSSL_CRYPTO_LIBRARY})
+    target_include_directories(application_encrypt_example PRIVATE ${OPENSSL_INCLUDE_DIR})
+else()
+    message(STATUS "OpenSSL not found, example \"application_encrypt_example\" will not be built.")
+endif()
+
 # notifd client (in subdirectory, needs separate build)
 add_executable(notifd_client notifd/notifd_client.c)
 target_link_libraries(notifd_client sysrepo)

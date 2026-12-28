@@ -39,6 +39,11 @@ There is one special event _update_ that is generated only for subscriptions tha
 any of the other ones mentioned before because it allows to further modify the data changes that are being handled.
 Callback with this event can fail and cause the changes to be immediately refused.
 
+A typical use-case is encrypting a sensitive value before it is stored, see the example `application_encrypt_example`.
+Note that this protects only the stored data. The original value is present in the edit and in the shared memory until
+the event is processed. Also, if there is no _update_ subscription when the data are changed, for example because the
+application is not running, the event is not generated and the original value **is stored**.
+
 Also, a subscription can request the _enabled_ event and get the current datastore configuration at the time of
 subscribing. This event is normally followed by _done_ event, just like the _change_ event. However, the _enabled_
 event is generated even if the current configuration is empty (so there will be no changes available in the callback)!
